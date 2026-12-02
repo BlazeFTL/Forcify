@@ -2,13 +2,20 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,50 +34,149 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
-/** Shape morphing loading indicator of Material 3 Expressive. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Points of a cookie shape: a circle whose radius ripples with [lobes] bumps. */
+private fun cookiePath(cx: Float, cy: Float, radius: Float, lobesA: Int, depthA: Float, lobesB: Int, depthB: Float, mix: Float): Path {
+    val path = Path()
+    val steps = 160
+    for (i in 0..steps) {
+        val t = (i.toFloat() / steps) * (2f * PI.toFloat())
+        val ripple = depthA * (1f - mix) * cos(lobesA * t) + depthB * mix * cos(lobesB * t)
+        val r = radius * (1f + ripple)
+        val x = cx + r * cos(t)
+        val y = cy + r * sin(t)
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    return path
+}
+
+/**
+ * Loading indicator in the Material 3 Expressive style: a cookie shape that keeps morphing between
+ * a 6 and a 9 lobed outline while it turns. Drawn by hand, so it needs no experimental Material API.
+ */
 @Composable
-fun ExpressiveLoader(modifier: Modifier = Modifier, size: Dp = 48.dp) {
-    LoadingIndicator(modifier = modifier.size(size))
+fun ExpressiveLoader(
+    modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
+    color: Color = MaterialTheme.colorScheme.primary
+) {
+    val transition = rememberInfiniteTransition(label = "loader")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 3200, easing = LinearEasing)),
+        label = "loaderRotation"
+    )
+    val mix by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "loaderMorph"
+    )
+    Canvas(modifier = modifier.size(size)) {
+        val radius = this.size.minDimension / 2f / 1.18f
+        val path = cookiePath(
+            cx = this.size.width / 2f,
+            cy = this.size.height / 2f,
+            radius = radius,
+            lobesA = 6, depthA = 0.09f,
+            lobesB = 9, depthB = 0.16f,
+            mix = mix
+        )
+        rotate(degrees = rotation) {
+            drawPath(path = path, color = color)
+        }
+    }
 }
 
 /** Wavy progress bar. Pass null for an indeterminate wave. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ExpressiveProgress(progress: Float?, modifier: Modifier = Modifier) {
-    if (progress == null) {
-        LinearWavyProgressIndicator(modifier = modifier.fillMaxWidth())
-    } else {
-        LinearWavyProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = modifier.fillMaxWidth())
+fun ExpressiveProgress(
+    progress: Float?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.primaryContainer
+) {
+    val transition = rememberInfiniteTransition(label = "wave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 2f * PI.toFloat(),
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1400, easing = LinearEasing)),
+        label = "wavePhase"
+    )
+    val shown = progress?.coerceIn(0f, 1f)
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(16.dp)
+    ) {
+        val width = this.size.width
+        val midY = this.size.height / 2f
+        val strokeWidth = 4.dp.toPx()
+        val amplitude = this.size.height * 0.26f
+        val wavelength = 28.dp.toPx()
+        val endX = if (shown == null) width else width * shown
+
+        if (endX > 0f) {
+            val wave = Path()
+            var x = 0f
+            wave.moveTo(0f, midY + amplitude * sin(-phase))
+            while (x < endX) {
+                x = (x + 3f).coerceAtMost(endX)
+                val y = midY + amplitude * sin(2f * PI.toFloat() * x / wavelength - phase)
+                wave.lineTo(x, y)
+            }
+            drawPath(
+                path = wave,
+                color = color,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+        }
+        if (shown != null && endX < width) {
+            drawLine(
+                color = trackColor,
+                start = Offset(endX + strokeWidth, midY),
+                end = Offset(width, midY),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round
+            )
+        }
     }
 }
 
@@ -118,13 +225,36 @@ fun groupedShape(index: Int, count: Int, outer: Dp = 26.dp, inner: Dp = 6.dp): R
 
 enum class BadgeShape { COOKIE, SUNNY, CLOVER, BURST }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
+/** A circle with a rippling edge. Gives the expressive "cookie" and "flower" outlines. */
+private class ScallopShape(private val lobes: Int, private val depth: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val radius = minOf(cx, cy) / (1f + depth)
+        val path = Path()
+        val steps = 180
+        for (i in 0..steps) {
+            val t = (i.toFloat() / steps) * (2f * PI.toFloat())
+            val r = radius * (1f + depth * cos(lobes * t))
+            val x = cx + r * cos(t)
+            val y = cy + r * sin(t)
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        return Outline.Generic(path)
+    }
+}
+
+private val CookieShape: Shape = ScallopShape(lobes = 9, depth = 0.06f)
+private val SunnyShape: Shape = ScallopShape(lobes = 8, depth = 0.10f)
+private val CloverShape: Shape = ScallopShape(lobes = 4, depth = 0.14f)
+private val BurstShape: Shape = ScallopShape(lobes = 12, depth = 0.07f)
+
 fun badgeShape(kind: BadgeShape): Shape = when (kind) {
-    BadgeShape.COOKIE -> MaterialShapes.Cookie9Sided.toShape()
-    BadgeShape.SUNNY -> MaterialShapes.Sunny.toShape()
-    BadgeShape.CLOVER -> MaterialShapes.Clover4Leaf.toShape()
-    BadgeShape.BURST -> MaterialShapes.SoftBurst.toShape()
+    BadgeShape.COOKIE -> CookieShape
+    BadgeShape.SUNNY -> SunnyShape
+    BadgeShape.CLOVER -> CloverShape
+    BadgeShape.BURST -> BurstShape
 }
 
 /** Icon inside an expressive polygon. */
