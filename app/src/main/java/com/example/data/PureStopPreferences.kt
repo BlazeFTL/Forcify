@@ -38,6 +38,20 @@ class PureStopPreferences(context: Context) {
         get() = prefs.getBoolean("auto_hibernate_screen_off", true)
         set(value) = prefs.edit().putBoolean("auto_hibernate_screen_off", value).apply()
 
+    /** Minutes to wait after the screen turns off before hibernating (1..10). */
+    var hibernateDelayMinutes: Int
+        get() = prefs.getInt("hibernate_delay_minutes", 1).coerceIn(1, 10)
+        set(value) = prefs.edit().putInt("hibernate_delay_minutes", value.coerceIn(1, 10)).apply()
+
+    /** Hide apps that are already hibernated (Background Free) from the main list. */
+    var ignoreBackgroundFree: Boolean
+        get() = prefs.getBoolean("ignore_background_free", false)
+        set(value) = prefs.edit().putBoolean("ignore_background_free", value).apply()
+
+    var showSystemAppsInBootList: Boolean
+        get() = prefs.getBoolean("show_system_apps_boot_list", false)
+        set(value) = prefs.edit().putBoolean("show_system_apps_boot_list", value).apply()
+
     var aggressiveEvadingDetection: Boolean
         get() = prefs.getBoolean("aggressive_evading_detection", true)
         set(value) = prefs.edit().putBoolean("aggressive_evading_detection", value).apply()
@@ -102,16 +116,32 @@ class PureStopPreferences(context: Context) {
     }
 
     fun setBootCutForPackage(packageName: String, cut: Boolean) {
-        prefs.edit().putBoolean("boot_cut_$packageName", cut).apply()
+        val pkgs = (prefs.getStringSet("boot_cut_pkgs", emptySet()) ?: emptySet()).toMutableSet()
+        if (cut) pkgs.add(packageName) else pkgs.remove(packageName)
+        prefs.edit()
+            .putBoolean("boot_cut_$packageName", cut)
+            .putStringSet("boot_cut_pkgs", pkgs)
+            .apply()
     }
+
+    /** Packages whose boot receivers ForCify disabled. Used to re-apply cuts. */
+    fun getBootCutPackages(): Set<String> = prefs.getStringSet("boot_cut_pkgs", emptySet()) ?: emptySet()
 
     fun getCutPathsForPackage(packageName: String): Set<String> {
         return prefs.getStringSet("cut_paths_$packageName", emptySet()) ?: emptySet()
     }
 
     fun setCutPathsForPackage(packageName: String, pathIds: Set<String>) {
-        prefs.edit().putStringSet("cut_paths_$packageName", pathIds).apply()
+        val pkgs = (prefs.getStringSet("cut_path_pkgs", emptySet()) ?: emptySet()).toMutableSet()
+        if (pathIds.isEmpty()) pkgs.remove(packageName) else pkgs.add(packageName)
+        prefs.edit()
+            .putStringSet("cut_paths_$packageName", pathIds)
+            .putStringSet("cut_path_pkgs", pkgs)
+            .apply()
     }
+
+    /** Packages that have at least one cut path. Used to re-apply cuts. */
+    fun getCutPathPackages(): Set<String> = prefs.getStringSet("cut_path_pkgs", emptySet()) ?: emptySet()
 
     fun isPathCut(packageName: String, pathId: String): Boolean {
         return getCutPathsForPackage(packageName).contains(pathId)
@@ -233,7 +263,9 @@ class PureStopPreferences(context: Context) {
                         triggerContext = obj.optString("triggerContext", "Background Wake-up"),
                         rawReason = obj.optString("rawReason", ""),
                         timestamp = obj.optLong("timestamp", System.currentTimeMillis()),
-                        isCut = obj.optBoolean("isCut", false)
+                        isCut = obj.optBoolean("isCut", false),
+                        count = obj.optInt("count", 1).coerceAtLeast(1),
+                        triggerLabel = obj.optString("triggerLabel", "")
                     )
                 )
             }
@@ -247,11 +279,12 @@ class PureStopPreferences(context: Context) {
         val current = getDetectedWakeUpEvents().toMutableList()
         val existingIndex = current.indexOfFirst { it.packageName == event.packageName && it.componentName == event.componentName }
         if (existingIndex >= 0) {
-            current[existingIndex] = event
+            val old = current.removeAt(existingIndex)
+            current.add(0, event.copy(count = old.count + event.count, isCut = old.isCut && event.isCut))
         } else {
             current.add(0, event)
         }
-        val trimmed = if (current.size > 50) current.take(50) else current
+        val trimmed = if (current.size > 80) current.take(80) else current
         persistDetectedEvents(trimmed)
     }
 
@@ -285,6 +318,8 @@ class PureStopPreferences(context: Context) {
             obj.put("rawReason", item.rawReason)
             obj.put("timestamp", item.timestamp)
             obj.put("isCut", item.isCut)
+            obj.put("count", item.count)
+            obj.put("triggerLabel", item.triggerLabel)
             array.put(obj)
         }
         prefs.edit().putString("detected_wakeup_events", array.toString()).apply()

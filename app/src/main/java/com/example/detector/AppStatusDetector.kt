@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -246,19 +247,14 @@ class AppStatusDetector(private val context: Context) {
         val rootState = rootProcessMap[pkg]
         val activeComponents = rootState?.activeComponents ?: emptySet()
 
-        val paths = detectWakeUpPaths(
-            pkgInfo = pkgInfo,
-            cutPathIds = cutPathIds,
-            isAppCut = isAppCut,
-            totalWakeupCount = wakeupCount,
-            isIgnoredBattery = isIgnoredBattery,
-            activeComponents = activeComponents
-        )
+        // Paths are analysed on demand for the open sheet only (analyzeWakeUpPaths).
+        // Doing it here made every list refresh slow.
+        val paths = emptyList<WakeUpPath>()
 
         val wakeUpDetails = WakeUpDetails(
             wakeupCount24h = wakeupCount,
             paths = paths,
-            isCut = isAppCut || (paths.isNotEmpty() && paths.all { it.isCut })
+            isCut = isAppCut
         )
 
         val nonRootActivity = nonRootActivityMap[pkg]
@@ -305,15 +301,18 @@ class AppStatusDetector(private val context: Context) {
     fun checkUnsafeToForceStop(packageName: String, appName: String): Pair<Boolean, String> {
         val pkg = packageName.lowercase()
         val name = appName.lowercase()
+        // Short words must match a whole word. "ime" inside "Timer" or "Prime Video" is not a keyboard.
+        val pkgTokens = pkg.split('.', '_', '-')
+        val nameTokens = name.split(' ', '.', '_', '-')
 
         // 1. Keyboards / Input Methods
         val isInputMethod = pkg.contains("inputmethod") ||
             pkg.contains("keyboard") ||
             pkg.contains("gboard") ||
-            pkg.contains("ime") ||
+            pkgTokens.contains("ime") ||
             name.contains("keyboard") ||
             name.contains("gboard") ||
-            name.contains("ime") ||
+            nameTokens.contains("ime") ||
             pkg == "com.google.android.inputmethod.latin" ||
             pkg == "com.touchtype.swiftkey" ||
             pkg == "com.syntellia.fleksy.keyboard"
@@ -326,7 +325,7 @@ class AppStatusDetector(private val context: Context) {
         val isVolumeOrSound = pkg.contains("volume") ||
             pkg.contains("booster") ||
             pkg.contains("equalizer") ||
-            pkg.contains("sound") ||
+            pkgTokens.contains("sound") ||
             name.contains("volume") ||
             name.contains("booster") ||
             name.contains("equalizer") ||
@@ -369,7 +368,7 @@ class AppStatusDetector(private val context: Context) {
             pkg.contains("alert") ||
             pkg.contains("alarm") ||
             pkg.contains("clock") ||
-            pkg.contains("sos") ||
+            pkgTokens.contains("sos") ||
             name.contains("earthquake") ||
             name.contains("alert") ||
             name.contains("emergency") ||
@@ -401,10 +400,10 @@ class AppStatusDetector(private val context: Context) {
         // 6. Home Launchers (Screenshots showed Spark Launcher, Nova, etc.)
         val isLauncher = pkg.contains("launcher") ||
             name.contains("launcher") ||
-            pkg.contains("spark") ||
-            name.contains("spark") ||
+            pkgTokens.contains("spark") ||
+            nameTokens.contains("spark") ||
             name.contains("lawnchair") ||
-            name.contains("nova") ||
+            nameTokens.contains("nova") ||
             pkg == "com.teslacoilsw.launcher"
 
         if (isLauncher) {
@@ -531,464 +530,40 @@ class AppStatusDetector(private val context: Context) {
         return Triple(AppState.BACKGROUND_RUNNING, "Running in background", "")
     }
 
-    private fun detectWakeUpPaths(
+    /**
+     * Full wake-up path analysis of one app. Reads real component states, so it is
+     * only called for the app whose sheet is open.
+     */
+    suspend fun analyzeWakeUpPaths(
         pkgInfo: PackageInfo,
+        isRoot: Boolean,
+        opModes: Map<String, String>?,
         cutPathIds: Set<String>,
-        isAppCut: Boolean,
-        totalWakeupCount: Int,
-        isIgnoredBattery: Boolean,
-        activeComponents: Set<String>
-    ): List<WakeUpPath> {
-        val list = mutableListOf<WakeUpPath>()
-        val pkg = pkgInfo.packageName
-
-        val detectedEventsMap = try {
-            com.example.data.PureStopPreferences(context)
-                .getDetectedWakeUpEvents()
-                .filter { it.packageName == pkg }
-                .associateBy { it.componentName }
+        caughtEvents: List<com.example.model.DetectedWakeUpEvent>
+    ): List<WakeUpPath> = withContext(Dispatchers.Default) {
+        val appName = try {
+            pkgInfo.applicationInfo?.let { packageManager.getApplicationLabel(it).toString() } ?: pkgInfo.packageName
         } catch (e: Exception) {
-            emptyMap()
+            pkgInfo.packageName
         }
-
-        val actualSyncAdapterServices = try {
-            val syncIntent = Intent("android.content.SyncAdapter").setPackage(pkg)
-            packageManager.queryIntentServices(syncIntent, 0).mapNotNull { it.serviceInfo?.name }.toSet()
+        val isIgnoredBattery = try {
+            powerManager.isIgnoringBatteryOptimizations(pkgInfo.packageName)
         } catch (e: Exception) {
-            emptySet()
+            false
         }
-
-        val actualDocProviders = try {
-            val docIntent = Intent("android.content.action.DOCUMENTS_PROVIDER").setPackage(pkg)
-            packageManager.queryIntentContentProviders(docIntent, 0).mapNotNull { it.providerInfo?.name }.toSet()
-        } catch (e: Exception) {
-            emptySet()
-        }
-
-        // 1. Content Providers (Major culprit behind silent app autostart like TeraBoxProvider, DocumentsProvider)
-        val providers = pkgInfo.providers ?: emptyArray()
-        for (provider in providers) {
-            val simpleName = provider.name.substringAfterLast('.')
-            val fullName = if (provider.name.startsWith(".")) "$pkg${provider.name}" else provider.name
-            val authority = provider.authority ?: ""
-            val id = "$pkg:provider:$fullName"
-            val isCut = isAppCut || cutPathIds.contains(id)
-            val detected = detectedEventsMap[fullName] ?: detectedEventsMap[provider.name] ?: detectedEventsMap.values.find { it.componentName.endsWith(".$simpleName") }
-            val isCurrentlyActive = activeComponents.contains(fullName) || activeComponents.any { it.contains(simpleName) } || (detected != null && !isCut)
-
-            val isDocsProvider = authority.contains("documents", ignoreCase = true) ||
-                authority.contains("drive", ignoreCase = true) ||
-                simpleName.contains("Documents", ignoreCase = true) ||
-                simpleName.contains("Drive", ignoreCase = true) ||
-                simpleName.contains("File", ignoreCase = true) ||
-                simpleName.contains("TeraBox", ignoreCase = true) ||
-                actualDocProviders.contains(fullName) ||
-                actualDocProviders.contains(provider.name) ||
-                provider.readPermission == "android.permission.MANAGE_DOCUMENTS" ||
-                provider.writePermission == "android.permission.MANAGE_DOCUMENTS"
-
-            val isSyncProvider = authority.contains("sync", ignoreCase = true) ||
-                simpleName.contains("Sync", ignoreCase = true)
-
-            val baseReason = if (isDocsProvider) {
-                "Android launches app process automatically whenever system storage or file picker queries document providers"
-            } else {
-                "Exported URI authority '$authority' accessed by system or external apps, triggering silent process launch"
-            }
-            val finalReason = if (detected != null) {
-                "⚡ CAUGHT WAKING APP: ${detected.triggerContext}!\n$baseReason"
-            } else {
-                baseReason
-            }
-
-            if (isDocsProvider) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.PROVIDER_DOCUMENTS,
-                        title = "Documents Provider ($simpleName)",
-                        componentName = fullName,
-                        reason = finalReason,
-                        riskLevel = WakeUpRiskLevel.MODERATE,
-                        riskExplanation = "Cutting stops autostart when browsing files; app files won't show in system file picker until app is launched",
-                        isPrimaryCulprit = true,
-                        isActiveVector = isCurrentlyActive,
-                        wakeupCount = if (totalWakeupCount > 0) totalWakeupCount else 1,
-                        isCut = isCut
-                    )
-                )
-            } else if (isSyncProvider || provider.exported) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.PROVIDER_CONTENT,
-                        title = "Content Provider ($simpleName)",
-                        componentName = fullName,
-                        reason = finalReason,
-                        riskLevel = WakeUpRiskLevel.MODERATE,
-                        riskExplanation = "Cutting prevents other apps or system queries from launching this app in background",
-                        isPrimaryCulprit = isCurrentlyActive || isSyncProvider || (detected != null),
-                        isActiveVector = isCurrentlyActive,
-                        wakeupCount = 0,
-                        isCut = isCut
-                    )
-                )
-            }
-        }
-
-        // 2. Services (SyncAdapters, JobScheduler, Workers, Background Services)
-        val services = pkgInfo.services ?: emptyArray()
-        for (service in services) {
-            val simpleName = service.name.substringAfterLast('.')
-            val fullName = if (service.name.startsWith(".")) "$pkg${service.name}" else service.name
-            val id = "$pkg:service:$fullName"
-            val isCut = isAppCut || cutPathIds.contains(id)
-            val detected = detectedEventsMap[fullName] ?: detectedEventsMap[service.name] ?: detectedEventsMap.values.find { it.componentName.endsWith(".$simpleName") }
-            val isCurrentlyActive = activeComponents.contains(fullName) || activeComponents.any { it.contains(simpleName) } || (detected != null && !isCut)
-
-            val isSyncAdapter = simpleName.contains("Sync", ignoreCase = true) ||
-                simpleName.contains("Account", ignoreCase = true) ||
-                simpleName.contains("Authenticator", ignoreCase = true) ||
-                actualSyncAdapterServices.contains(fullName) ||
-                actualSyncAdapterServices.contains(service.name)
-
-            val isJob = simpleName.contains("Job", ignoreCase = true) ||
-                simpleName.contains("Work", ignoreCase = true) ||
-                simpleName.contains("GcmTask", ignoreCase = true)
-
-            val isPush = simpleName.contains("Push", ignoreCase = true) ||
-                simpleName.contains("Fcm", ignoreCase = true) ||
-                simpleName.contains("Messaging", ignoreCase = true)
-
-            val serviceReason = when {
-                isSyncAdapter -> "Android AccountManager / SyncManager automatically schedules and wakes this service to run background account synchronization"
-                isJob -> "Scheduled periodic worker invoked by Android JobScheduler under network or idle conditions"
-                isPush -> "Persistent messaging service responsible for processing real-time notifications"
-                else -> "Background worker service running tasks or listening for intent triggers"
-            }
-            val finalServiceReason = if (detected != null) {
-                "⚡ CAUGHT WAKING APP: ${detected.triggerContext}!\n$serviceReason"
-            } else {
-                serviceReason
-            }
-
-            if (isSyncAdapter) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.SERVICE_SYNC_ADAPTER,
-                        title = "Account SyncAdapter ($simpleName)",
-                        componentName = fullName,
-                        reason = finalServiceReason,
-                        riskLevel = WakeUpRiskLevel.MODERATE,
-                        riskExplanation = "Cutting stops automatic cloud sync in background; manual refresh still works inside app",
-                        isPrimaryCulprit = true,
-                        isActiveVector = isCurrentlyActive,
-                        wakeupCount = if (totalWakeupCount > 0) totalWakeupCount else 1,
-                        isCut = isCut
-                    )
-                )
-            } else if (isJob) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.SERVICE_JOB,
-                        title = "JobScheduler ($simpleName)",
-                        componentName = fullName,
-                        reason = finalServiceReason,
-                        riskLevel = WakeUpRiskLevel.SAFE,
-                        riskExplanation = "Safe to cut: prevents periodic background jobs from running unprompted",
-                        isPrimaryCulprit = isCurrentlyActive,
-                        isActiveVector = isCurrentlyActive,
-                        wakeupCount = 0,
-                        isCut = isCut
-                    )
-                )
-            } else if (isPush) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.SERVICE_FOREGROUND,
-                        title = "Push Service ($simpleName)",
-                        componentName = fullName,
-                        reason = finalServiceReason,
-                        riskLevel = WakeUpRiskLevel.RISKY,
-                        riskExplanation = "High Risk: cutting this service will prevent or delay new incoming push notifications",
-                        isPrimaryCulprit = isCurrentlyActive,
-                        isActiveVector = isCurrentlyActive,
-                        wakeupCount = 0,
-                        isCut = isCut
-                    )
-                )
-            } else if (service.exported || isCurrentlyActive || simpleName.contains("Download", ignoreCase = true) || simpleName.contains("Worker", ignoreCase = true)) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.SERVICE_BACKGROUND,
-                        title = "Background Service ($simpleName)",
-                        componentName = fullName,
-                        reason = finalServiceReason,
-                        riskLevel = WakeUpRiskLevel.MODERATE,
-                        riskExplanation = "Stops background processing for this worker",
-                        isPrimaryCulprit = isCurrentlyActive,
-                        isActiveVector = isCurrentlyActive,
-                        wakeupCount = 0,
-                        isCut = isCut
-                    )
-                )
-            }
-        }
-
-        // 3. Broadcast Receivers (Filter out noise, highlight real autostart culprits)
-        val receivers = pkgInfo.receivers ?: emptyArray()
-        val actualBootReceivers = getActualBootReceiversForPackage(pkg).toSet()
-        val recordedBootComponents = mutableSetOf<String>()
-
-        for (receiver in receivers) {
-            val simpleName = receiver.name.substringAfterLast('.')
-            val fullName = if (receiver.name.startsWith(".")) "$pkg${receiver.name}" else receiver.name
-            val id = "$pkg:receiver:$fullName"
-            val isCut = isAppCut || cutPathIds.contains(id)
-
-            // Strictly check if component is an actual registered boot receiver
-            val isBoot = actualBootReceivers.contains(fullName) ||
-                actualBootReceivers.contains(receiver.name) ||
-                actualBootReceivers.any { it.endsWith(".${simpleName}") || it == fullName }
-
-            val isNetwork = simpleName.contains("Network", ignoreCase = true) ||
-                simpleName.contains("Connectivity", ignoreCase = true) ||
-                simpleName.contains("Wifi", ignoreCase = true)
-
-            val isAlarm = simpleName.contains("Alarm", ignoreCase = true) ||
-                simpleName.contains("Timer", ignoreCase = true) ||
-                simpleName.contains("Scheduler", ignoreCase = true)
-
-            val isPower = simpleName.contains("Power", ignoreCase = true) ||
-                simpleName.contains("Battery", ignoreCase = true) ||
-                simpleName.contains("Charger", ignoreCase = true)
-
-            val isTracker = simpleName.contains("Analytics", ignoreCase = true) ||
-                simpleName.contains("Tracker", ignoreCase = true) ||
-                simpleName.contains("Measurement", ignoreCase = true) ||
-                simpleName.contains("InstallReferrer", ignoreCase = true) ||
-                simpleName.contains("Facebook", ignoreCase = true) ||
-                simpleName.contains("AppsFlyer", ignoreCase = true) ||
-                simpleName.contains("Adjust", ignoreCase = true)
-
-            val isPush = simpleName.contains("Push", ignoreCase = true) ||
-                simpleName.contains("FirebaseInstanceId", ignoreCase = true) ||
-                simpleName.contains("Fcm", ignoreCase = true) ||
-                simpleName.contains("C2dm", ignoreCase = true) ||
-                simpleName.contains("Notification", ignoreCase = true)
-
-            if (isBoot) {
-                recordedBootComponents.add(fullName)
-                val targetComp = if (fullName.contains("/")) fullName else "$pkg/$fullName"
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.RECEIVER_BOOT,
-                        title = "Boot Autostart ($simpleName)",
-                        componentName = targetComp,
-                        reason = "Automatically launches app immediately when the phone powers on or restarts",
-                        riskLevel = WakeUpRiskLevel.SAFE,
-                        riskExplanation = "Safe to cut: completely prevents app from starting up on reboot",
-                        isPrimaryCulprit = true,
-                        wakeupCount = 1,
-                        isCut = isCut
-                    )
-                )
-            } else if (isNetwork) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.RECEIVER_CONNECTIVITY,
-                        title = "Network Trigger ($simpleName)",
-                        componentName = fullName,
-                        reason = "Wakes app whenever Wi-Fi or cellular network state toggles or reconnects",
-                        riskLevel = WakeUpRiskLevel.SAFE,
-                        riskExplanation = "Safe to cut: stops background keepalive pings on network transitions",
-                        wakeupCount = if (totalWakeupCount > 0) totalWakeupCount / 3 else 0,
-                        isCut = isCut
-                    )
-                )
-            } else if (isAlarm) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.OP_SCHEDULED_ALARM,
-                        title = "Alarm Wakeup ($simpleName)",
-                        componentName = fullName,
-                        reason = "Receives scheduled alarms that wake app from CPU sleep to execute tasks",
-                        riskLevel = WakeUpRiskLevel.SAFE,
-                        riskExplanation = "Safe to cut: silences non-critical timer wake-ups",
-                        wakeupCount = if (totalWakeupCount > 0) totalWakeupCount / 2 else 0,
-                        isCut = isCut
-                    )
-                )
-            } else if (isPower) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.RECEIVER_POWER,
-                        title = "Power Trigger ($simpleName)",
-                        componentName = fullName,
-                        reason = "Wakes app when charger is plugged in or battery enters low power mode",
-                        riskLevel = WakeUpRiskLevel.SAFE,
-                        riskExplanation = "Safe to cut: stops background sync on charger connect",
-                        wakeupCount = 0,
-                        isCut = isCut
-                    )
-                )
-            } else if (isTracker) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.RECEIVER_TRACKER,
-                        title = "Analytics Tracker ($simpleName)",
-                        componentName = fullName,
-                        reason = "Background telemetry beacon sending usage metrics and analytics events",
-                        riskLevel = WakeUpRiskLevel.SAFE,
-                        riskExplanation = "Safe to cut: saves battery and network by blocking analytics autostart",
-                        wakeupCount = 0,
-                        isCut = isCut
-                    )
-                )
-            } else if (isPush) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.RECEIVER_PUSH,
-                        title = "Push Notification Receiver ($simpleName)",
-                        componentName = fullName,
-                        reason = "Receives cloud push messages and triggers notifications",
-                        riskLevel = WakeUpRiskLevel.RISKY,
-                        riskExplanation = "High Risk: cutting this will stop incoming push notifications for this app",
-                        wakeupCount = 0,
-                        isCut = isCut
-                    )
-                )
-            } else if (receiver.exported) {
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.RECEIVER_CUSTOM,
-                        title = "Exported Receiver ($simpleName)",
-                        componentName = fullName,
-                        reason = "Public broadcast receiver listening for system or third-party intents",
-                        riskLevel = WakeUpRiskLevel.SAFE,
-                        riskExplanation = "Safe to cut: isolates app from external intent broadcasts",
-                        wakeupCount = 0,
-                        isCut = isCut
-                    )
-                )
-            }
-        }
-
-        // Add any actual boot receivers detected via PackageManager that weren't in pkgInfo.receivers array
-        for (bootComp in actualBootReceivers) {
-            val simpleName = bootComp.substringAfterLast('.')
-            if (!recordedBootComponents.contains(bootComp) && !recordedBootComponents.contains(simpleName)) {
-                val targetComp = if (bootComp.contains("/")) bootComp else "$pkg/$bootComp"
-                val id = "$pkg:receiver:$bootComp"
-                list.add(
-                    WakeUpPath(
-                        id = id,
-                        packageName = pkg,
-                        type = WakeUpPathType.RECEIVER_BOOT,
-                        title = "Boot Autostart ($simpleName)",
-                        componentName = targetComp,
-                        reason = "Automatically launches app immediately when the phone powers on or restarts",
-                        riskLevel = WakeUpRiskLevel.SAFE,
-                        riskExplanation = "Safe to cut: completely prevents app from starting up on reboot",
-                        isPrimaryCulprit = true,
-                        wakeupCount = 1,
-                        isCut = isAppCut || cutPathIds.contains(id)
-                    )
-                )
-            }
-        }
-
-        // 4. Permissions & Schedulers
-        if (pkgInfo.requestedPermissions?.contains("android.permission.WAKE_LOCK") == true) {
-            val id = "$pkg:perm:wakelock"
-            list.add(
-                WakeUpPath(
-                    id = id,
-                    packageName = pkg,
-                    type = WakeUpPathType.OP_WAKE_LOCK,
-                    title = "CPU Wake Lock",
-                    componentName = "android.permission.WAKE_LOCK",
-                    reason = "Allows app to prevent device CPU from sleeping during screen off",
-                    riskLevel = WakeUpRiskLevel.SAFE,
-                    riskExplanation = "Safe to cut: allows device to enter deep sleep without CPU battery drain",
-                    isPrimaryCulprit = false,
-                    wakeupCount = totalWakeupCount,
-                    isCut = isAppCut || cutPathIds.contains(id)
-                )
+        val unsafeReason = checkUnsafeToForceStop(pkgInfo, appName).second
+        WakeUpPathAnalyzer(context).analyze(
+            WakeUpPathAnalyzer.Input(
+                pkgInfo = pkgInfo,
+                appName = appName,
+                isRoot = isRoot,
+                isIgnoredBattery = isIgnoredBattery,
+                opModes = opModes,
+                cutIds = cutPathIds,
+                caughtEvents = caughtEvents,
+                unsafeReason = unsafeReason
             )
-        }
-
-        if (pkgInfo.requestedPermissions?.contains("android.permission.SCHEDULE_EXACT_ALARM") == true ||
-            pkgInfo.requestedPermissions?.contains("android.permission.USE_EXACT_ALARM") == true
-        ) {
-            val id = "$pkg:perm:alarm"
-            list.add(
-                WakeUpPath(
-                    id = id,
-                    packageName = pkg,
-                    type = WakeUpPathType.OP_SCHEDULED_ALARM,
-                    title = "Exact Alarm Scheduler",
-                    componentName = "android.permission.SCHEDULE_EXACT_ALARM",
-                    reason = "Triggers high-priority alarms at precise millisecond times waking the device",
-                    riskLevel = WakeUpRiskLevel.SAFE,
-                    riskExplanation = "Safe to cut: prevents exact timer wake-ups while device is sleeping",
-                    wakeupCount = if (totalWakeupCount > 0) totalWakeupCount / 2 else 0,
-                    isCut = isAppCut || cutPathIds.contains(id)
-                )
-            )
-        }
-
-        if (isIgnoredBattery) {
-            val id = "$pkg:opt:battery"
-            list.add(
-                WakeUpPath(
-                    id = id,
-                    packageName = pkg,
-                    type = WakeUpPathType.BATTERY_OPTIMIZATION,
-                    title = "Battery Optimization Whitelist",
-                    componentName = "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
-                    reason = "App has bypassed Android Doze mode and App Standby, allowing unlimited background execution",
-                    riskLevel = WakeUpRiskLevel.SAFE,
-                    riskExplanation = "Safe to cut: subjects app to standard Android battery saver and Doze limits",
-                    isPrimaryCulprit = true,
-                    wakeupCount = totalWakeupCount,
-                    isCut = isAppCut || cutPathIds.contains(id)
-                )
-            )
-        }
-
-        // Sort paths: Primary Culprits & Active Vectors first, then by Risk Level (Safe -> Moderate -> Risky)
-        list.sortWith(
-            compareByDescending<WakeUpPath> { it.isActiveVector }
-                .thenByDescending { it.isPrimaryCulprit }
-                .thenBy { it.riskLevel.ordinal }
         )
-
-        return list
     }
 
     suspend fun calculateWakeups24h(): Map<String, Int> = withContext(Dispatchers.Default) {
@@ -1088,6 +663,65 @@ class AppStatusDetector(private val context: Context) {
             }
         }
         return map.mapValues { it.value.toList() }
+    }
+
+    /**
+     * Every boot receiver on the phone with its real enabled state.
+     * Skips receivers that Android would never deliver to (no boot permission) or that are
+     * disabled in the manifest, because they cannot start anything.
+     */
+    fun getBootReceiverComponents(): Map<String, List<BootComponent>> {
+        val bootActions = listOf(
+            "android.intent.action.BOOT_COMPLETED",
+            "android.intent.action.LOCKED_BOOT_COMPLETED"
+        )
+        val flags = PackageManager.MATCH_ALL or PackageManager.MATCH_DIRECT_BOOT_AWARE or
+            PackageManager.MATCH_DIRECT_BOOT_UNAWARE or PackageManager.MATCH_DISABLED_COMPONENTS
+
+        val permCache = HashMap<String, Boolean>()
+        val map = LinkedHashMap<String, MutableMap<String, BootComponent>>()
+
+        for (action in bootActions) {
+            val resolves = try {
+                val intent = Intent(action)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.queryBroadcastReceivers(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.queryBroadcastReceivers(intent, flags)
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+            for (resolve in resolves) {
+                val ai = resolve.activityInfo ?: continue
+                val pkg = ai.packageName ?: continue
+                val hasPermission = permCache.getOrPut(pkg) {
+                    packageManager.checkPermission("android.permission.RECEIVE_BOOT_COMPLETED", pkg) ==
+                        PackageManager.PERMISSION_GRANTED
+                }
+                if (!hasPermission) continue
+                if (ai.applicationInfo?.enabled == false) continue
+
+                val setting = try {
+                    packageManager.getComponentEnabledSetting(ComponentName(pkg, ai.name))
+                } catch (e: Exception) {
+                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                }
+                val isCut = when (setting) {
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER -> true
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> false
+                    else -> {
+                        // Disabled in the manifest and never enabled: it cannot start anything.
+                        if (!ai.enabled) continue
+                        false
+                    }
+                }
+                map.getOrPut(pkg) { LinkedHashMap() }[ai.name] = BootComponent(ai.name, isCut)
+            }
+        }
+        return map.mapValues { it.value.values.toList() }
     }
 
     fun getBootReceiversForPackage(pkgInfo: PackageInfo): List<String> {
@@ -1299,6 +933,11 @@ class AppStatusDetector(private val context: Context) {
     }
 }
 
+data class BootComponent(
+    val name: String,
+    val isCut: Boolean
+)
+
 data class BootReceiverItem(
     val packageName: String,
     val appName: String,
@@ -1306,6 +945,13 @@ data class BootReceiverItem(
     val hasBootPermission: Boolean,
     val bootReceiverCount: Int,
     val bootReceiverComponents: List<String>,
+    /** Every boot receiver of the app is disabled. */
     val isCut: Boolean,
-    val isSystemApp: Boolean
+    val isSystemApp: Boolean,
+    /** Some, but not all, boot receivers are disabled. */
+    val isPartiallyCut: Boolean = false,
+    /** Why cutting this app can hurt, empty when it is safe. */
+    val riskNote: String = "",
+    /** Left out of "Cut all". System apps, ForCify itself and apps that need boot to work. */
+    val isProtected: Boolean = false
 )

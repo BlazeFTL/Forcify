@@ -1,59 +1,65 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.FolderShared
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RoomService
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,676 +69,723 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.OperatingMode
+import com.example.model.DetectedWakeUpEvent
 import com.example.model.InstalledAppItem
 import com.example.model.WakeUpPath
 import com.example.model.WakeUpPathType
 import com.example.model.WakeUpRiskLevel
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.AppStatusBadge
-import com.example.ui.theme.StateEvading
-import com.example.ui.theme.StateFree
+import com.example.ui.components.BadgeShape
+import com.example.ui.components.ExpressiveLoader
+import com.example.ui.components.ExpressiveProgress
+import com.example.ui.components.ExpressiveSwitch
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.ShapeBadge
+import com.example.ui.components.TonalPill
+import com.example.ui.theme.RiskCaution
+import com.example.ui.theme.RiskCautionBg
+import com.example.ui.theme.RiskHigh
+import com.example.ui.theme.RiskHighBg
+import com.example.ui.theme.RiskSafe
+import com.example.ui.theme.RiskSafeBg
 import com.example.ui.theme.StateWorking
+import com.example.ui.theme.StateWorkingBg
 
-private enum class WakeUpFilterTab {
-    ALL,
-    SAFE,
-    MODERATE,
-    RISKY
+private enum class PathFilter(val label: String) {
+    ALL("All"),
+    SAFE("Safe"),
+    CAUTION("Caution"),
+    HIGH("High risk")
 }
 
+private fun riskColors(level: WakeUpRiskLevel): Pair<Color, Color> = when (level) {
+    WakeUpRiskLevel.SAFE -> RiskSafeBg to RiskSafe
+    WakeUpRiskLevel.MODERATE -> RiskCautionBg to RiskCaution
+    WakeUpRiskLevel.RISKY -> RiskHighBg to RiskHigh
+}
+
+private fun iconFor(type: WakeUpPathType): ImageVector = when (type) {
+    WakeUpPathType.RECEIVER_BOOT -> Icons.Default.PowerSettingsNew
+    WakeUpPathType.RECEIVER_CONNECTIVITY -> Icons.Default.Wifi
+    WakeUpPathType.RECEIVER_POWER -> Icons.Default.BatteryChargingFull
+    WakeUpPathType.RECEIVER_USER_PRESENT -> Icons.Default.LockOpen
+    WakeUpPathType.RECEIVER_TRACKER -> Icons.Default.Analytics
+    WakeUpPathType.RECEIVER_PUSH, WakeUpPathType.SERVICE_PUSH -> Icons.Default.Notifications
+    WakeUpPathType.RECEIVER_PACKAGE -> Icons.Default.SystemUpdate
+    WakeUpPathType.RECEIVER_TIME -> Icons.Default.Schedule
+    WakeUpPathType.RECEIVER_FEATURE -> Icons.Default.Extension
+    WakeUpPathType.RECEIVER_CUSTOM -> Icons.Default.Campaign
+    WakeUpPathType.SERVICE_BACKGROUND, WakeUpPathType.SERVICE_FOREGROUND -> Icons.Default.Memory
+    WakeUpPathType.SERVICE_SYSTEM_FEATURE -> Icons.Default.AdminPanelSettings
+    WakeUpPathType.SERVICE_JOB -> Icons.Default.Work
+    WakeUpPathType.SERVICE_SYNC_ADAPTER -> Icons.Default.Sync
+    WakeUpPathType.PROVIDER_DOCUMENTS -> Icons.Default.Folder
+    WakeUpPathType.PROVIDER_CONTENT -> Icons.Default.Storage
+    WakeUpPathType.OP_WAKE_LOCK -> Icons.Default.Lock
+    WakeUpPathType.OP_SCHEDULED_ALARM -> Icons.Default.Alarm
+    WakeUpPathType.OP_RUN_IN_BACKGROUND -> Icons.Default.Block
+    WakeUpPathType.BATTERY_OPTIMIZATION -> Icons.Default.BatterySaver
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WakeUpCutDialog(
     app: InstalledAppItem,
     operatingMode: OperatingMode,
+    isLoading: Boolean,
+    events: List<DetectedWakeUpEvent>,
     onDismiss: () -> Unit,
     onTogglePath: (InstalledAppItem, WakeUpPath, Boolean) -> Unit,
     onCutSafePaths: (InstalledAppItem) -> Unit,
     onCutAllPaths: (InstalledAppItem) -> Unit,
     onRestoreAllPaths: (InstalledAppItem) -> Unit,
     onForceStop: (InstalledAppItem) -> Unit,
-    onToggleMonitor: (Boolean) -> Unit = {},
-    onDismissDetectedEvent: (com.example.model.DetectedWakeUpEvent) -> Unit = {}
+    onToggleMonitor: (Boolean) -> Unit,
+    onCutDetectedEvent: (DetectedWakeUpEvent) -> Unit,
+    onDismissDetectedEvent: (DetectedWakeUpEvent) -> Unit,
+    onOpenAppSettings: () -> Unit
 ) {
-    val wakeUpDetails = app.wakeUpDetails
-    val paths = wakeUpDetails.paths
-    var currentTab by remember { mutableStateOf(WakeUpFilterTab.ALL) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isRoot = operatingMode == OperatingMode.ROOT
+    val paths = app.wakeUpDetails.paths
+    var filter by remember { mutableStateOf(PathFilter.ALL) }
+    var showCutAllConfirm by remember { mutableStateOf(false) }
 
-    val filteredPaths = remember(paths, currentTab) {
-        when (currentTab) {
-            WakeUpFilterTab.ALL -> paths
-            WakeUpFilterTab.SAFE -> paths.filter { it.riskLevel == WakeUpRiskLevel.SAFE }
-            WakeUpFilterTab.MODERATE -> paths.filter { it.riskLevel == WakeUpRiskLevel.MODERATE }
-            WakeUpFilterTab.RISKY -> paths.filter { it.riskLevel == WakeUpRiskLevel.RISKY }
+    val safeCount = paths.count { it.riskLevel == WakeUpRiskLevel.SAFE }
+    val cautionCount = paths.count { it.riskLevel == WakeUpRiskLevel.MODERATE }
+    val highCount = paths.count { it.riskLevel == WakeUpRiskLevel.RISKY }
+    val cutCount = paths.count { it.isCut }
+    val canWakeCount = paths.count { it.isPrimaryCulprit && !it.isCut }
+
+    val cuttableSafe = paths.count { it.riskLevel == WakeUpRiskLevel.SAFE && !it.isCritical && !it.isCut && it.isCuttable }
+    val cuttableAll = paths.count { !it.isCritical && !it.isCut && it.isCuttable }
+    val cuttableHigh = paths.count { it.riskLevel == WakeUpRiskLevel.RISKY && !it.isCritical && !it.isCut && it.isCuttable }
+
+    val visiblePaths = paths.filter {
+        when (filter) {
+            PathFilter.ALL -> true
+            PathFilter.SAFE -> it.riskLevel == WakeUpRiskLevel.SAFE
+            PathFilter.CAUTION -> it.riskLevel == WakeUpRiskLevel.MODERATE
+            PathFilter.HIGH -> it.riskLevel == WakeUpRiskLevel.RISKY
         }
     }
+    val startPaths = visiblePaths.filter { it.type.isComponent }
+    val limitPaths = visiblePaths.filter { !it.type.isComponent }
 
-    // Use full width Dialog with usePlatformDefaultWidth = false to remove cramped narrow layout!
-    Dialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        )
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        modifier = Modifier.fillMaxSize()
     ) {
-        Surface(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.92f)
-                .padding(vertical = 12.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = Color.White,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0)),
-            tonalElevation = 0.dp,
-            shadowElevation = 12.dp
+                .fillMaxSize()
+                .navigationBarsPadding()
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.White)
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header: App Icon, App Name, Close Button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppIconImage(
-                        drawable = app.icon,
-                        appName = app.appName,
-                        size = 46.dp,
-                        packageName = app.packageName
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = app.appName,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            AppStatusBadge(state = app.state)
-                        }
-                        Text(
-                            text = app.packageName,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Stats Banner: Telemetry, Culprits, and Cut progress
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
+                // Header
+                item(key = "header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceAround,
+                            .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (app.isWakeUpMonitoringEnabled) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        AppIconImage(
+                            drawable = app.icon,
+                            appName = app.appName,
+                            size = 56.dp,
+                            packageName = app.packageName
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = app.appName,
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = app.packageName,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            AppStatusBadge(state = app.state)
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "Close")
+                        }
+                    }
+                }
+
+                if (isLoading) {
+                    item(key = "loading") {
+                        if (paths.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ExpressiveLoader(size = 56.dp)
+                            }
+                        } else {
+                            ExpressiveProgress(progress = null, modifier = Modifier.padding(horizontal = 4.dp))
+                        }
+                    }
+                }
+
+                // Summary tiles
+                if (paths.isNotEmpty()) {
+                    item(key = "stats") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatTile(
+                                value = "$canWakeCount",
+                                label = "Can start it",
+                                container = MaterialTheme.colorScheme.primaryContainer,
+                                content = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatTile(
+                                value = "$cutCount / ${paths.size}",
+                                label = "Paths cut",
+                                container = MaterialTheme.colorScheme.secondaryContainer,
+                                content = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatTile(
+                                value = "${events.size}",
+                                label = "Caught",
+                                container = MaterialTheme.colorScheme.tertiaryContainer,
+                                content = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                // Monitor
+                item(key = "monitor") {
+                    MonitorCard(
+                        enabled = app.isWakeUpMonitoringEnabled,
+                        isRoot = isRoot,
+                        caughtCount = events.size,
+                        onToggle = onToggleMonitor
+                    )
+                }
+
+                if (!isRoot) {
+                    item(key = "nonroot") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
                                 Text(
-                                    text = "${wakeUpDetails.wakeupCount24h}",
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    text = "Root is needed to cut paths",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "24h Launches",
-                                    fontSize = 11.sp,
+                                    text = "You can see what can start this app. To limit it without root, set the app to Restricted in Android's battery settings.",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                            Box(modifier = Modifier.width(1.dp).height(28.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "${wakeUpDetails.primaryCulpritsCount}",
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (wakeUpDetails.primaryCulpritsCount > 0) Color(0xFFEA580C) else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Autostart Vectors",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Box(modifier = Modifier.width(1.dp).height(28.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "${wakeUpDetails.cutPathsCount} / ${paths.size}",
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (wakeUpDetails.cutPathsCount > 0) StateFree else StateEvading
-                            )
-                            Text(
-                                text = "Paths Cut",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Detected Background Wake-Up Card(s) (only displayed if monitoring is actively enabled for this specific app)
-                val detectedWakeUps = remember(app.packageName, app.isWakeUpMonitoringEnabled) {
-                    if (app.isWakeUpMonitoringEnabled) {
-                        com.example.detector.BackgroundWakeUpDetector.detectedEvents.value
-                            .filter { it.packageName == app.packageName && !it.isCut }
-                    } else {
-                        emptyList()
-                    }
-                }
-
-                if (detectedWakeUps.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        detectedWakeUps.forEach { detected ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
-                                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFF59E0B)),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.weight(1f),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(24.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFFF59E0B)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Bolt,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Column {
-                                                Text(
-                                                    text = "DETECTED BACKGROUND WAKE-UP",
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF92400E)
-                                                )
-                                                Text(
-                                                    text = "${detected.pathTitle} (${detected.componentName.substringAfterLast('.')})",
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF1E293B)
-                                                )
-                                            }
-                                        }
-                                        IconButton(
-                                            onClick = { onDismissDetectedEvent(detected) },
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = "Dismiss",
-                                                tint = Color(0xFF94A3B8),
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "${detected.triggerContext} • ${detected.formattedTime}",
-                                        fontSize = 11.sp,
-                                        color = Color(0xFF64748B)
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            val matchingPath = paths.find {
-                                                it.componentName.contains(detected.componentName) ||
-                                                detected.componentName.contains(it.componentName) ||
-                                                it.componentName.endsWith(".${detected.componentName.substringAfterLast('.')}")
-                                            } ?: WakeUpPath(
-                                                id = "${app.packageName}:detected:${detected.componentName}",
-                                                packageName = app.packageName,
-                                                type = detected.pathType,
-                                                title = detected.pathTitle,
-                                                componentName = detected.componentName,
-                                                reason = detected.triggerContext,
-                                                isCut = false
-                                            )
-                                            onTogglePath(app, matchingPath, true)
-                                        },
-                                        modifier = Modifier.fillMaxWidth().height(36.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
-                                    ) {
-                                        Icon(Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Cut This Path Only (${detected.componentName.substringAfterLast('.')})",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(onClick = onOpenAppSettings) {
+                                    Text("Open app settings")
                                 }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
                 }
 
-                // Quick Action Bar: Cut Safe Only, Cut All, Restore All
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (wakeUpDetails.safePathsCount > 0 && paths.any { it.riskLevel == WakeUpRiskLevel.SAFE && !it.isCut }) {
-                        Button(
-                            onClick = { onCutSafePaths(app) },
-                            colors = ButtonDefaults.buttonColors(containerColor = StateFree),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(imageVector = Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(text = "Cut Safe (${wakeUpDetails.safePathsCount})", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    if (paths.any { !it.isCut }) {
-                        OutlinedButton(
-                            onClick = { onCutAllPaths(app) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(imageVector = Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(13.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(text = "Cut All (${paths.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    if (paths.any { it.isCut }) {
-                        OutlinedButton(
-                            onClick = { onRestoreAllPaths(app) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(13.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(text = "Restore All", fontSize = 11.sp)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Risk Filter Tabs (Safe to Cut vs Caution vs Risky)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FilterChip(
-                        selected = currentTab == WakeUpFilterTab.ALL,
-                        onClick = { currentTab = WakeUpFilterTab.ALL },
-                        label = { Text("All (${paths.size})", fontSize = 11.sp) },
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    FilterChip(
-                        selected = currentTab == WakeUpFilterTab.SAFE,
-                        onClick = { currentTab = WakeUpFilterTab.SAFE },
-                        label = {
-                            Text(
-                                text = "🛡️ Safe (${wakeUpDetails.safePathsCount})",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = StateFree.copy(alpha = 0.15f),
-                            selectedLabelColor = StateFree
+                // Caught by the monitor
+                if (events.isNotEmpty()) {
+                    item(key = "caught_header") {
+                        SectionHeader(
+                            title = "Caught starting this app (${events.size})",
+                            trailing = null
                         )
-                    )
-                    FilterChip(
-                        selected = currentTab == WakeUpFilterTab.MODERATE,
-                        onClick = { currentTab = WakeUpFilterTab.MODERATE },
-                        label = {
-                            Text(
-                                text = "⚠️ Sync/Providers (${wakeUpDetails.moderatePathsCount})",
-                                fontSize = 11.sp
-                            )
-                        },
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    FilterChip(
-                        selected = currentTab == WakeUpFilterTab.RISKY,
-                        onClick = { currentTab = WakeUpFilterTab.RISKY },
-                        label = {
-                            Text(
-                                text = "🚨 Push (${wakeUpDetails.riskyPathsCount})",
-                                fontSize = 11.sp
-                            )
-                        },
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Paths List
-                if (filteredPaths.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    }
+                    items(events.size, key = { "event_" + events[it].id }) { index ->
+                        CaughtEventCard(
+                            event = events[index],
+                            isRoot = isRoot,
+                            onCut = { onCutDetectedEvent(events[index]) },
+                            onDismiss = { onDismissDetectedEvent(events[index]) }
+                        )
+                    }
+                } else if (app.isWakeUpMonitoringEnabled && isRoot) {
+                    item(key = "caught_empty") {
                         Text(
-                            text = "No wake-up vectors found under this filter category.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Watching. Nothing has started this app yet. Switch Wi-Fi or mobile data, plug in the charger or lock the phone to test.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp)
                         )
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(filteredPaths, key = { it.id }) { path ->
-                            DetailedWakeUpPathCard(
-                                path = path,
-                                onToggle = { isChecked ->
-                                    onTogglePath(app, path, isChecked)
+                }
+
+                // Bulk actions (root only)
+                if (isRoot && paths.isNotEmpty()) {
+                    item(key = "bulk") {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { onCutSafePaths(app) },
+                                enabled = cuttableSafe > 0
+                            ) {
+                                Icon(Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Cut safe ($cuttableSafe)")
+                            }
+                            OutlinedButton(
+                                onClick = { showCutAllConfirm = true },
+                                enabled = cuttableAll > 0
+                            ) {
+                                Text("Cut all ($cuttableAll)")
+                            }
+                            if (cutCount > 0) {
+                                TextButton(onClick = { onRestoreAllPaths(app) }) {
+                                    Text("Restore all")
                                 }
-                            )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Spacer(modifier = Modifier.height(10.dp))
+                // Filters
+                if (paths.isNotEmpty()) {
+                    item(key = "filters") {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                        ) {
+                            for (f in PathFilter.values()) {
+                                val count = when (f) {
+                                    PathFilter.ALL -> paths.size
+                                    PathFilter.SAFE -> safeCount
+                                    PathFilter.CAUTION -> cautionCount
+                                    PathFilter.HIGH -> highCount
+                                }
+                                FilterChip(
+                                    selected = filter == f,
+                                    onClick = { filter = f },
+                                    label = { Text("${f.label} ($count)") },
+                                    shape = CircleShape,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
 
-                // Bottom Action Footer: Force Stop & Done
+                if (startPaths.isNotEmpty()) {
+                    item(key = "start_header") {
+                        SectionHeader(title = "Ways this app can be started")
+                    }
+                    items(startPaths.size, key = { startPaths[it].id }) { index ->
+                        PathCard(
+                            path = startPaths[index],
+                            onToggle = { cut -> onTogglePath(app, startPaths[index], cut) }
+                        )
+                    }
+                }
+
+                if (limitPaths.isNotEmpty()) {
+                    item(key = "limit_header") {
+                        SectionHeader(title = "Background limits")
+                    }
+                    items(limitPaths.size, key = { limitPaths[it].id }) { index ->
+                        PathCard(
+                            path = limitPaths[index],
+                            onToggle = { cut -> onTogglePath(app, limitPaths[index], cut) }
+                        )
+                    }
+                }
+
+                if (!isLoading && paths.isEmpty()) {
+                    item(key = "none") {
+                        Text(
+                            text = "Nothing found that can start this app in the background.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp)
+                        )
+                    }
+                }
+            }
+
+            // Footer
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (operatingMode == OperatingMode.ROOT) "⚡ Root: Direct 'pm disable' enforcement" else "🛡️ Non-Root: App background restrict mode",
-                        fontSize = 11.sp,
+                        text = if (isRoot) "Changes apply instantly" else "Read only without root",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            onForceStop(app)
-                            onDismiss()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.StopCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "Stop", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    FilledTonalButton(onClick = { onForceStop(app) }) {
+                        Text("Stop app")
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Text(text = "Done", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Button(onClick = onDismiss) {
+                        Text("Done")
                     }
+                }
+            }
+        }
+    }
+
+    if (showCutAllConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCutAllConfirm = false },
+            shape = RoundedCornerShape(32.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Cut $cuttableAll paths?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    text = if (cuttableHigh > 0)
+                        "This includes $cuttableHigh high-risk paths such as push notifications. Notifications from ${app.appName} can stop. System features like keyboards, VPN and accessibility are never cut. You can restore everything at any time."
+                    else
+                        "System features like keyboards, VPN and accessibility are never cut. You can restore everything at any time.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCutAllConfirm = false
+                    onCutAllPaths(app)
+                }) { Text("Cut all") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCutAllConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun StatTile(
+    value: String,
+    label: String,
+    container: Color,
+    content: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = container
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                color = content,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = content,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonitorCard(
+    enabled: Boolean,
+    isRoot: Boolean,
+    caughtCount: Int,
+    onToggle: (Boolean) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ShapeBadge(
+                icon = Icons.Default.Sensors,
+                container = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                content = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                kind = BadgeShape.SUNNY
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Monitor wake-ups",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = when {
+                        !isRoot -> "Needs root. Android hides the event log from normal apps."
+                        enabled -> "Watching. Catches the exact receiver, service or provider that starts this app, and what happened just before."
+                        else -> "Find out what starts this app when Wi-Fi, mobile data, the charger or the battery change."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            ExpressiveSwitch(
+                checked = enabled,
+                onCheckedChange = { onToggle(it) },
+                enabled = isRoot || enabled
+            )
+        }
+    }
+}
+
+@Composable
+private fun CaughtEventCard(
+    event: DetectedWakeUpEvent,
+    isRoot: Boolean,
+    onCut: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = StateWorkingBg
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShapeBadge(
+                    icon = iconFor(event.pathType),
+                    container = StateWorking,
+                    content = Color.White,
+                    size = 40.dp,
+                    kind = BadgeShape.CLOVER
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = event.pathTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${event.count} time${if (event.count > 1) "s" else ""} · ${event.formattedTime}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            if (event.triggerLabel.isNotBlank()) {
+                TonalPill(
+                    text = event.triggerLabel,
+                    container = Color.White,
+                    content = StateWorking,
+                    icon = Icons.Default.Bolt
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            Text(
+                text = event.triggerContext,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            if (event.isCut) {
+                TonalPill(
+                    text = "Cut",
+                    container = RiskSafeBg,
+                    content = RiskSafe
+                )
+            } else if (isRoot) {
+                Button(onClick = onCut) {
+                    Icon(Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cut this path")
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailedWakeUpPathCard(
+private fun PathCard(
     path: WakeUpPath,
     onToggle: (Boolean) -> Unit
 ) {
-    val icon = when (path.type) {
-        WakeUpPathType.PROVIDER_DOCUMENTS -> Icons.Default.FolderShared
-        WakeUpPathType.PROVIDER_CONTENT -> Icons.Default.FolderShared
-        WakeUpPathType.SERVICE_SYNC_ADAPTER -> Icons.Default.CloudSync
-        WakeUpPathType.RECEIVER_BOOT -> Icons.Default.Bolt
-        WakeUpPathType.RECEIVER_CONNECTIVITY -> Icons.Default.Wifi
-        WakeUpPathType.RECEIVER_POWER -> Icons.Default.BatteryAlert
-        WakeUpPathType.OP_SCHEDULED_ALARM -> Icons.Default.Alarm
-        WakeUpPathType.RECEIVER_TRACKER -> Icons.Default.Tune
-        WakeUpPathType.RECEIVER_PUSH,
-        WakeUpPathType.SERVICE_FOREGROUND -> Icons.Default.Notifications
-        WakeUpPathType.SERVICE_BACKGROUND,
-        WakeUpPathType.SERVICE_JOB -> Icons.Default.RoomService
-        WakeUpPathType.OP_WAKE_LOCK -> Icons.Default.Lock
-        WakeUpPathType.BATTERY_OPTIMIZATION -> Icons.Default.BatteryAlert
-        else -> Icons.Default.Tune
-    }
-
-    val riskColor = when (path.riskLevel) {
-        WakeUpRiskLevel.SAFE -> StateFree
-        WakeUpRiskLevel.MODERATE -> Color(0xFFD97706)
-        WakeUpRiskLevel.RISKY -> StateEvading
-    }
-
-    val riskBg = when (path.riskLevel) {
-        WakeUpRiskLevel.SAFE -> StateFree.copy(alpha = 0.12f)
-        WakeUpRiskLevel.MODERATE -> Color(0xFFFEF3C7)
-        WakeUpRiskLevel.RISKY -> StateEvading.copy(alpha = 0.12f)
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(
-                width = 1.dp,
-                color = Color(0xFFE2E8F0),
-                shape = RoundedCornerShape(12.dp)
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    val (riskBg, riskFg) = riskColors(path.riskLevel)
+    val container by animateColorAsState(
+        if (path.isCut) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
+        label = "pathContainer"
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = container
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Icon
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (path.isCut) StateFree.copy(alpha = 0.15f) else riskBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (path.isCut) Icons.Default.ContentCut else icon,
-                    contentDescription = null,
-                    tint = if (path.isCut) StateFree else riskColor,
-                    modifier = Modifier.size(20.dp)
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                ShapeBadge(
+                    icon = iconFor(path.type),
+                    container = riskBg,
+                    content = riskFg,
+                    size = 44.dp,
+                    kind = when (path.riskLevel) {
+                        WakeUpRiskLevel.SAFE -> BadgeShape.COOKIE
+                        WakeUpRiskLevel.MODERATE -> BadgeShape.SUNNY
+                        WakeUpRiskLevel.RISKY -> BadgeShape.BURST
+                    }
                 )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // Body
-            Column(modifier = Modifier.weight(1f)) {
-                // Top Tag Row: Category, Active Cause Flame, Risk Badge
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (path.reason.contains("CAUGHT WAKING APP")) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFFEF3C7))
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = "CAUGHT IN BACKGROUND ⚡",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFD97706)
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TonalPill(text = path.riskLevel.label, container = riskBg, content = riskFg)
+                        if (path.isActiveVector) {
+                            TonalPill(
+                                text = if (path.caughtCount > 1) "Caught ${path.caughtCount}x" else "Caught",
+                                container = StateWorkingBg,
+                                content = StateWorking,
+                                icon = Icons.Default.Bolt
                             )
                         }
-                    } else if (path.isActiveVector || path.isPrimaryCulprit) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFEA580C).copy(alpha = 0.15f))
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = "ACTIVE VECTOR 🔥",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFEA580C)
+                        if (path.isCritical) {
+                            TonalPill(
+                                text = "System feature",
+                                container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                content = MaterialTheme.colorScheme.onSurfaceVariant,
+                                icon = Icons.Default.Lock
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = path.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ExpressiveSwitch(
+                        checked = path.isCut,
+                        onCheckedChange = { onToggle(it) },
+                        enabled = path.isCuttable && (!path.isCritical || path.isCut)
+                    )
+                    Text(
+                        text = if (path.isCut) "Cut" else "Active",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (path.isCut) RiskSafe else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(riskBg)
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = path.riskLevel.label.uppercase(),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = riskColor
+            if (path.triggers.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (t in path.triggers.take(4)) {
+                        TonalPill(
+                            text = t,
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
-
-                    Text(
-                        text = path.type.category,
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(3.dp))
-
-                // Title
-                Text(
-                    text = path.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // Reason
-                Text(
-                    text = path.reason,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 15.sp
-                )
-
-                // Risk & Breakage Explanation
-                if (path.riskExplanation.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "Impact: ${path.riskExplanation}",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = riskColor,
-                        lineHeight = 14.sp
-                    )
-                }
-
-                // Component Name
-                if (path.componentName.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = path.componentName,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        maxLines = 1
-                    )
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
-
-            // Switch Cut Toggle
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Switch(
-                    checked = path.isCut,
-                    onCheckedChange = onToggle,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = path.reason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (path.riskExplanation.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (path.isCut) "Cut" else "Active",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (path.isCut) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "If cut: ${path.riskExplanation}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = riskFg
                 )
+            }
+            if (path.caughtDetail.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = path.caughtDetail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StateWorking
+                )
+            }
+            if (path.type.isComponent) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = path.componentName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

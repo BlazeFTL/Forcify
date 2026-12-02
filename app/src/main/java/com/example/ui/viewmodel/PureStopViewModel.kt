@@ -15,6 +15,7 @@ import com.example.data.OperatingMode
 import com.example.data.PureStopPreferences
 import com.example.detector.AppStateClassifier
 import com.example.detector.AppStatusDetector
+import com.example.detector.WakeUpIds
 import com.example.service.AppStateHub
 import com.example.engine.ForceStopEngine
 import com.example.engine.RootExecutor
@@ -196,10 +197,47 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Settings
+    private val _autoHibernateEnabled = MutableStateFlow(preferences.autoHibernateAfterScreenOff)
+    val autoHibernateEnabled: StateFlow<Boolean> = _autoHibernateEnabled.asStateFlow()
+
+    private val _hibernateDelayMinutes = MutableStateFlow(preferences.hibernateDelayMinutes)
+    val hibernateDelayMinutes: StateFlow<Int> = _hibernateDelayMinutes.asStateFlow()
+
+    private val _ignoreBackgroundFree = MutableStateFlow(preferences.ignoreBackgroundFree)
+    val ignoreBackgroundFree: StateFlow<Boolean> = _ignoreBackgroundFree.asStateFlow()
+
+    private val _showSystemAppsInBootList = MutableStateFlow(preferences.showSystemAppsInBootList)
+    val showSystemAppsInBootList: StateFlow<Boolean> = _showSystemAppsInBootList.asStateFlow()
+
+    fun setAutoHibernateEnabled(enabled: Boolean) {
+        preferences.autoHibernateAfterScreenOff = enabled
+        _autoHibernateEnabled.value = enabled
+        if (enabled) com.example.service.ForCifyDaemonService.start(getApplication<Application>())
+    }
+
+    fun setHibernateDelayMinutes(minutes: Int) {
+        val value = minutes.coerceIn(1, 10)
+        preferences.hibernateDelayMinutes = value
+        _hibernateDelayMinutes.value = value
+    }
+
+    fun setIgnoreBackgroundFree(ignore: Boolean) {
+        preferences.ignoreBackgroundFree = ignore
+        _ignoreBackgroundFree.value = ignore
+    }
+
+    fun setShowSystemAppsInBootList(show: Boolean) {
+        preferences.showSystemAppsInBootList = show
+        _showSystemAppsInBootList.value = show
+    }
+
     // 3. Cleanly Hibernated Apps (Already stopped in system or frozen by app)
-    val hibernatedApps: StateFlow<List<InstalledAppItem>> = allManagedApps.map { list ->
-        list.filter {
-            it.isStoppedState || it.state == AppState.BACKGROUND_FREE
+    val hibernatedApps: StateFlow<List<InstalledAppItem>> = combine(allManagedApps, _ignoreBackgroundFree) { list, ignore ->
+        if (ignore) {
+            emptyList()
+        } else {
+            list.filter { it.isStoppedState || it.state == AppState.BACKGROUND_FREE }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -294,6 +332,14 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
         }
         startLiveMonitoring()
 
+        // A new wake-up caught by the monitor refreshes the open sheet
+        viewModelScope.launch {
+            com.example.detector.BackgroundWakeUpDetector.detectedEvents.collect { _ ->
+                val open = _selectedAppForWakeup.value ?: return@collect
+                deepInspectSingleApp(open.packageName)
+            }
+        }
+
         viewModelScope.launch {
             ForceStopAccessibilityService.stoppedPackageFlow.collect { stoppedPkg ->
                 // Immediately mark as hibernated in memory for instant removal from UI
@@ -310,7 +356,7 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
         if (liveMonitoringJob?.isActive == true) return
         liveMonitoringJob = viewModelScope.launch(Dispatchers.Default) {
             while (isActive) {
-                delay(1500)
+                delay(2500)
                 if (activeRefreshJob?.isActive != true) {
                     refreshManagedAppsOnly(silent = true)
                 }
@@ -351,6 +397,8 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
     fun selectOperatingMode(mode: OperatingMode) {
         preferences.mode = mode
         _operatingMode.value = mode
+        // The daemon picks up root features (event stream, auto hibernation) on its next start command
+        com.example.service.ForCifyDaemonService.start(getApplication<Application>())
         refreshManagedAppsOnly()
     }
 
@@ -386,12 +434,20 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
         _showAddAppsSheet.value = false
     }
 
+    private val _pathsLoading = MutableStateFlow(false)
+    val pathsLoading: StateFlow<Boolean> = _pathsLoading.asStateFlow()
+
     fun selectAppForWakeup(app: InstalledAppItem?) {
         _selectedAppForWakeup.value = app
         if (app != null) {
-            // Asynchronously deep inspect single selected app to populate full providers & sync components
+            // Analyse the selected app only. Doing it for every row made the list slow.
+            _pathsLoading.value = true
             viewModelScope.launch(Dispatchers.Default) {
-                deepInspectSingleApp(app.packageName)
+                try {
+                    deepInspectSingleApp(app.packageName)
+                } finally {
+                    _pathsLoading.value = false
+                }
             }
         }
     }
@@ -404,18 +460,20 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
                 PackageManager.GET_PERMISSIONS or
                 PackageManager.GET_RECEIVERS or
                 PackageManager.GET_SERVICES or
-                PackageManager.GET_PROVIDERS
+                PackageManager.GET_PROVIDERS or
+                PackageManager.MATCH_DISABLED_COMPONENTS
             )
             val isRoot = preferences.mode == OperatingMode.ROOT
             val rootProcessMap = if (isRoot) RootExecutor.queryRootProcessStates() else emptyMap()
             val nonRootActivityMap = detector.getNonRootActivityMap()
             val runningMap = detector.getRunningProcessesMap()
 
-            val cutPathsMap = mapOf(packageName to preferences.getCutPathsForPackage(packageName))
+            val cutPathIds = preferences.getCutPathsForPackage(packageName)
+            val cutPathsMap = mapOf(packageName to cutPathIds)
             val cutPackages = if (_managedAppEntities.value.any { it.packageName == packageName && it.cutWakeups }) setOf(packageName) else emptySet()
-            val twentyFourHourWakeups = detector.calculateWakeups24h()
+            val twentyFourHourWakeups = getOrFetchWakeups24h()
 
-            val detailedItem = detector.detectAppItem(
+            val baseItem = detector.detectAppItem(
                 pkgInfo = pkgInfo,
                 runningMap = runningMap,
                 rootProcessMap = rootProcessMap,
@@ -427,13 +485,24 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
                 twentyFourHourWakeups = twentyFourHourWakeups
             )
 
-            if (_selectedAppForWakeup.value?.packageName == packageName) {
-                _selectedAppForWakeup.value = detailedItem
-            }
+            // Real app-op state only exists through root. Without it paths stay read-only.
+            val opModes = if (isRoot) RootExecutor.queryAppOpModes(packageName) else null
+            val caught = com.example.detector.BackgroundWakeUpDetector.detectedEvents.value
+                .filter { it.packageName == packageName }
+            val paths = detector.analyzeWakeUpPaths(pkgInfo, isRoot, opModes, cutPathIds, caught)
 
-            // Also update in managed apps list
-            _managedAppsFlow.value = _managedAppsFlow.value.map {
-                if (it.packageName == packageName) detailedItem.copy(isManaged = true) else it
+            val detailedItem = baseItem.copy(
+                wakeUpDetails = baseItem.wakeUpDetails.copy(
+                    paths = paths,
+                    isCut = paths.isNotEmpty() && paths.all { it.isCut }
+                )
+            )
+
+            if (_selectedAppForWakeup.value?.packageName == packageName) {
+                _selectedAppForWakeup.value = detailedItem.copy(
+                    isWakeUpMonitoringEnabled = preferences.isWakeUpMonitoringEnabled(packageName),
+                    ignoreWorkingState = preferences.isWorkingStateIgnored(packageName)
+                )
             }
         } catch (e: Exception) {
             // Ignore
@@ -484,11 +553,16 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
                 // If user force-stopped the app from Android Settings, OS sets FLAG_STOPPED immediately!
                 // Instantly show as Hibernated on Frame 0 (0ms lag)!
                 val isFlagStopped = if (appInfo != null) (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_STOPPED) != 0 else false
+                // The daemon keeps this snapshot current while the screen is closed, so a new screen
+                // starts with the newest state and nothing visibly changes after launch.
+                val live = AppStateHub.snapshot()[pkg]
                 val (savedState, savedDetail, savedSecondary) = if (isFlagStopped) {
                     Triple(AppState.BACKGROUND_FREE, "Hibernated", "")
+                } else if (live != null && live.state != AppState.BACKGROUND_FREE) {
+                    Triple(live.state, live.detail, live.secondary)
                 } else {
                     val saved = preferences.getSavedAppState(pkg) ?: AppState.CACHED
-                    if (saved == AppState.BACKGROUND_FREE) {
+                    if (saved == AppState.BACKGROUND_FREE || live?.state == AppState.BACKGROUND_FREE) {
                         // Saved as hibernated but the OS no longer reports it stopped: it was started again
                         Triple(AppState.CACHED, "Pending Hibernation", "")
                     } else {
@@ -697,6 +771,7 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
 
                 // Batch persist state for instant frame 0 reload
                 preferences.batchSaveAppStates(statesToSave)
+                AppStateHub.publish(statesToSave.mapValues { AppStateHub.LiveState(it.value.first, it.value.second, it.value.third) })
                 preferences.savedManagedPackages = entities.map { it.packageName }.toSet()
 
                 val pendingPkgs = resultList.filter { !it.isStoppedState && it.state != AppState.BACKGROUND_FREE }
@@ -723,56 +798,9 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
 
     fun loadBootReceivers() {
         viewModelScope.launch(Dispatchers.IO) {
-            _isLoadingBootReceivers.value = true
+            if (_bootReceiverApps.value.isEmpty()) _isLoadingBootReceivers.value = true
             try {
-                val pm = getApplication<Application>().packageManager
-                val packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS or PackageManager.GET_RECEIVERS)
-                val list = mutableListOf<com.example.detector.BootReceiverItem>()
-                val managedPkgs = preferences.savedManagedPackages
-
-                // Accurately query actual registered boot receivers via Android PackageManager
-                val allBootReceiversMap = detector.getAllBootReceiversMap()
-
-                for (pkgInfo in packages) {
-                    val appInfo = pkgInfo.applicationInfo ?: continue
-                    val isSystem = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-                    val hasBootPerm = pkgInfo.requestedPermissions?.contains("android.permission.RECEIVE_BOOT_COMPLETED") == true
-                    val bootComponents = allBootReceiversMap[pkgInfo.packageName]
-                        ?: detector.getActualBootReceiversForPackage(pkgInfo.packageName)
-
-                    // A package ONLY has boot receivers if it actually contains receiver components
-                    // registered for BOOT_COMPLETED in AndroidManifest. If <intent-filter> was removed,
-                    // the app will not start on boot and should not be shown as having boot receivers.
-                    if (bootComponents.isNotEmpty()) {
-                        val appName = try {
-                            pm.getApplicationLabel(appInfo).toString()
-                        } catch (e: Exception) {
-                            pkgInfo.packageName
-                        }
-                        val icon = try { pm.getApplicationIcon(appInfo) } catch (e: Exception) { null }
-                        val isCut = preferences.isBootCutForPackage(pkgInfo.packageName)
-                        list.add(
-                            com.example.detector.BootReceiverItem(
-                                packageName = pkgInfo.packageName,
-                                appName = appName,
-                                icon = icon,
-                                hasBootPermission = hasBootPerm,
-                                bootReceiverCount = bootComponents.size,
-                                bootReceiverComponents = bootComponents,
-                                isCut = isCut,
-                                isSystemApp = isSystem
-                            )
-                        )
-                    }
-                }
-
-                // Sort: Managed apps first, then non-system user apps, then system apps, then by name
-                list.sortWith(
-                    compareByDescending<com.example.detector.BootReceiverItem> { managedPkgs.contains(it.packageName) }
-                        .thenBy { it.isSystemApp }
-                        .thenBy { it.appName.lowercase() }
-                )
-                _bootReceiverApps.value = list
+                _bootReceiverApps.value = buildBootReceiverList()
             } catch (e: Exception) {
                 // Ignore
             } finally {
@@ -781,47 +809,109 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Boot receivers that can really start an app after a restart. The cut state is read from Android,
+     * not remembered, so it stays right when an app switches a receiver back on.
+     */
+    private fun buildBootReceiverList(): List<com.example.detector.BootReceiverItem> {
+        val app = getApplication<Application>()
+        val pm = app.packageManager
+        val managedPkgs = preferences.savedManagedPackages
+        val components = detector.getBootReceiverComponents()
+        val out = mutableListOf<com.example.detector.BootReceiverItem>()
+
+        for ((pkg, list) in components) {
+            if (list.isEmpty()) continue
+            val appInfo = try { pm.getApplicationInfo(pkg, 0) } catch (e: Exception) { continue }
+            val isSystem = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+            val appName = try { pm.getApplicationLabel(appInfo).toString() } catch (e: Exception) { pkg }
+            val icon = AppIconCache.get(pkg) ?: try { pm.getApplicationIcon(appInfo) } catch (e: Exception) { null }
+
+            val cutCount = list.count { it.isCut }
+            val allCut = cutCount == list.size
+            val partial = cutCount in 1 until list.size
+
+            val unsafeReason = detector.checkUnsafeToForceStop(pkg, appName).second
+            val needsExactAlarms =
+                pm.checkPermission("android.permission.SCHEDULE_EXACT_ALARM", pkg) == PackageManager.PERMISSION_GRANTED ||
+                    pm.checkPermission("android.permission.USE_EXACT_ALARM", pkg) == PackageManager.PERMISSION_GRANTED
+            val note = when {
+                needsExactAlarms -> "Alarms and reminders may not be set again after a restart"
+                unsafeReason.isNotBlank() -> unsafeReason
+                isSystem -> "System app. Cutting it can affect the phone"
+                else -> ""
+            }
+
+            out.add(
+                com.example.detector.BootReceiverItem(
+                    packageName = pkg,
+                    appName = appName,
+                    icon = icon,
+                    hasBootPermission = true,
+                    bootReceiverCount = list.size,
+                    bootReceiverComponents = list.map { it.name },
+                    isCut = allCut,
+                    isSystemApp = isSystem,
+                    isPartiallyCut = partial,
+                    riskNote = note,
+                    isProtected = isSystem || pkg == app.packageName || needsExactAlarms || unsafeReason.isNotBlank()
+                )
+            )
+        }
+
+        // Managed apps first, then user apps, then system apps, then by name
+        out.sortWith(
+            compareByDescending<com.example.detector.BootReceiverItem> { managedPkgs.contains(it.packageName) }
+                .thenBy { it.isSystemApp }
+                .thenBy { it.appName.lowercase() }
+        )
+        return out
+    }
+
     fun cutBootReceiversForPackages(packages: List<String>, cut: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
-            val isRoot = preferences.mode == OperatingMode.ROOT
-            for (pkg in packages) {
-                preferences.setBootCutForPackage(pkg, cut)
-                if (isRoot) {
-                    val item = _bootReceiverApps.value.find { it.packageName == pkg }
-                    if (item != null && item.bootReceiverComponents.isNotEmpty()) {
-                        for (comp in item.bootReceiverComponents) {
-                            val formattedComp = if (comp.contains("/")) comp else "$pkg/$comp"
-                            if (cut) {
-                                RootExecutor.executeCommand("pm disable $formattedComp")
-                            } else {
-                                RootExecutor.executeCommand("pm enable $formattedComp")
-                            }
-                        }
-                    }
-                    if (cut) {
-                        RootExecutor.executeCommand("cmd appops set $pkg BOOT_COMPLETED ignore")
-                    } else {
-                        RootExecutor.executeCommand("cmd appops set $pkg BOOT_COMPLETED allow")
-                    }
-                }
+            if (preferences.mode != OperatingMode.ROOT) {
+                _statusMessage.value = "Root is needed to change boot receivers"
+                return@launch
             }
             val pkgSet = packages.toSet()
-            _bootReceiverApps.value = _bootReceiverApps.value.map {
-                if (pkgSet.contains(it.packageName)) it.copy(isCut = cut) else it
+            val before = detector.getBootReceiverComponents()
+            val shell = ArrayList<String>()
+            for (pkg in pkgSet) {
+                for (c in before[pkg].orEmpty()) {
+                    // Cut disables receivers that are on. Restore re-enables only the ones that are off.
+                    if (c.isCut != cut) shell.add("$pkg/${c.name}")
+                }
             }
-            _statusMessage.value = if (cut) {
-                "Cut boot receivers for ${packages.size} app(s)"
-            } else {
-                "Restored boot receivers for ${packages.size} app(s)"
+            if (shell.isNotEmpty()) RootExecutor.setComponentsEnabled(shell, enabled = !cut)
+            for (pkg in pkgSet) preferences.setBootCutForPackage(pkg, cut)
+
+            val after = detector.getBootReceiverComponents()
+            val failed = pkgSet.count { pkg ->
+                val l = after[pkg].orEmpty()
+                l.isNotEmpty() && l.any { it.isCut != cut }
+            }
+            _bootReceiverApps.value = buildBootReceiverList()
+
+            val ok = pkgSet.size - failed
+            _statusMessage.value = when {
+                failed > 0 -> "Changed $ok of ${pkgSet.size} app(s). Android refused $failed."
+                cut -> "Cut boot receivers for ${pkgSet.size} app(s)"
+                else -> "Restored boot receivers for ${pkgSet.size} app(s)"
             }
         }
     }
 
+    /** Skips system apps, apps that need boot (alarms, VPN, messengers) and ForCify itself. */
     fun cutAllBootReceivers() {
-        val targets = _bootReceiverApps.value.filter { !it.isCut }.map { it.packageName }
-        if (targets.isNotEmpty()) {
-            cutBootReceiversForPackages(targets, cut = true)
+        val targets = _bootReceiverApps.value
+            .filter { !it.isCut && !it.isProtected }
+            .map { it.packageName }
+        if (targets.isEmpty()) {
+            _statusMessage.value = "Nothing safe left to cut"
+            return
         }
+        cutBootReceiversForPackages(targets, cut = true)
     }
 
     fun refreshApps() {
@@ -1128,127 +1218,79 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Cuts or restores a set of paths, then reads the real state back from Android.
+     * The list the user sees is never what we hoped happened, only what Android reports.
+     */
+    private fun applyPathChanges(app: InstalledAppItem, targets: List<WakeUpPath>, cut: Boolean, label: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (preferences.mode != OperatingMode.ROOT) {
+                _statusMessage.value = "Root is needed to change wake-up paths"
+                return@launch
+            }
+            if (targets.isEmpty()) {
+                _statusMessage.value = if (cut) "Nothing left to cut" else "Nothing to restore"
+                return@launch
+            }
+            val pkg = app.packageName
+            _pathsLoading.value = true
+            try {
+                val components = targets.filter { it.type.isComponent }
+                    .map { WakeUpIds.shellComponent(pkg, it.componentName) }
+                if (components.isNotEmpty()) {
+                    RootExecutor.setComponentsEnabled(components, enabled = !cut)
+                }
+                for (p in targets.filter { !it.type.isComponent }) {
+                    if (cut) RootExecutor.cutSpecificWakeUpPath(p) else RootExecutor.restoreSpecificWakeUpPath(p)
+                }
+
+                val ids = preferences.getCutPathsForPackage(pkg).toMutableSet()
+                for (p in targets) {
+                    if (cut) ids.add(p.id) else ids.remove(p.id)
+                }
+                preferences.setCutPathsForPackage(pkg, ids)
+
+                deepInspectSingleApp(pkg)
+
+                val after = _selectedAppForWakeup.value?.wakeUpDetails?.paths.orEmpty().associateBy { it.id }
+                val failed = targets.count { t -> after[t.id]?.isCut != cut && after.containsKey(t.id) }
+                val done = targets.size - failed
+                _statusMessage.value = when {
+                    failed == 0 && cut -> "$label: cut $done for ${app.appName}"
+                    failed == 0 -> "$label: restored $done for ${app.appName}"
+                    else -> "$label: $done of ${targets.size} changed. Android refused $failed."
+                }
+            } finally {
+                _pathsLoading.value = false
+            }
+        }
+    }
+
     fun toggleSpecificWakeUpPath(app: InstalledAppItem, path: WakeUpPath, cut: Boolean) {
-        viewModelScope.launch {
-            preferences.togglePathCut(app.packageName, path.id, cut)
-            if (preferences.mode == OperatingMode.ROOT) {
-                if (cut) {
-                    RootExecutor.cutSpecificWakeUpPath(path)
-                } else {
-                    RootExecutor.restoreSpecificWakeUpPath(path)
-                }
-            }
-
-            // Update in-memory state of selected app
-            val currentSelected = _selectedAppForWakeup.value
-            if (currentSelected != null && currentSelected.packageName == app.packageName) {
-                val updatedPaths = currentSelected.wakeUpDetails.paths.map {
-                    if (it.id == path.id) it.copy(isCut = cut) else it
-                }
-                val allCut = updatedPaths.all { it.isCut }
-                val updatedApp = currentSelected.copy(
-                    wakeUpDetails = currentSelected.wakeUpDetails.copy(
-                        paths = updatedPaths,
-                        isCut = allCut
-                    )
-                )
-                _selectedAppForWakeup.value = updatedApp
-            }
-
-            _statusMessage.value = if (cut) "Cut path: ${path.title}" else "Restored path: ${path.title}"
-            refreshManagedAppsOnly(silent = true)
-        }
+        applyPathChanges(app, listOf(path), cut, path.title)
     }
 
+    /** Only paths that cost nothing visible. Never touches system features. */
     fun cutSafeWakeUpPaths(app: InstalledAppItem) {
-        viewModelScope.launch {
-            val safePaths = app.wakeUpDetails.paths.filter { it.riskLevel == WakeUpRiskLevel.SAFE }
-            val safePathIds = safePaths.map { it.id }.toSet()
-            val currentCut = preferences.getCutPathsForPackage(app.packageName).toMutableSet()
-            currentCut.addAll(safePathIds)
-            preferences.setCutPathsForPackage(app.packageName, currentCut)
-
-            if (preferences.mode == OperatingMode.ROOT) {
-                for (p in safePaths) {
-                    RootExecutor.cutSpecificWakeUpPath(p)
-                }
-            }
-
-            val currentSelected = _selectedAppForWakeup.value
-            if (currentSelected != null && currentSelected.packageName == app.packageName) {
-                val updatedPaths = currentSelected.wakeUpDetails.paths.map {
-                    if (it.riskLevel == WakeUpRiskLevel.SAFE) it.copy(isCut = true) else it
-                }
-                _selectedAppForWakeup.value = currentSelected.copy(
-                    wakeUpDetails = currentSelected.wakeUpDetails.copy(
-                        paths = updatedPaths,
-                        isCut = updatedPaths.all { it.isCut }
-                    )
-                )
-            }
-
-            _statusMessage.value = "Cut ${safePaths.size} safe wake-up paths for ${app.appName}"
-            refreshManagedAppsOnly(silent = true)
+        val targets = app.wakeUpDetails.paths.filter {
+            it.riskLevel == WakeUpRiskLevel.SAFE && !it.isCritical && !it.isCut && it.isCuttable
         }
+        applyPathChanges(app, targets, true, "Safe paths")
     }
 
+    /** Every path except system features such as keyboards, VPNs and accessibility services. */
     fun cutAllWakeUpPaths(app: InstalledAppItem) {
-        viewModelScope.launch {
-            val allPathIds = app.wakeUpDetails.paths.map { it.id }.toSet()
-            preferences.setCutPathsForPackage(app.packageName, allPathIds)
-
-            if (preferences.mode == OperatingMode.ROOT) {
-                for (p in app.wakeUpDetails.paths) {
-                    RootExecutor.cutSpecificWakeUpPath(p)
-                }
-                RootExecutor.cutWakeUps(app.packageName)
-            } else {
-                engine.cutWakeUps(app)
-            }
-
-            val currentSelected = _selectedAppForWakeup.value
-            if (currentSelected != null && currentSelected.packageName == app.packageName) {
-                val updatedPaths = currentSelected.wakeUpDetails.paths.map { it.copy(isCut = true) }
-                _selectedAppForWakeup.value = currentSelected.copy(
-                    wakeUpDetails = currentSelected.wakeUpDetails.copy(
-                        paths = updatedPaths,
-                        isCut = true
-                    )
-                )
-            }
-
-            _statusMessage.value = "Cut all ${app.wakeUpDetails.paths.size} wake-up paths for ${app.appName}"
-            refreshManagedAppsOnly(silent = true)
-        }
+        val targets = app.wakeUpDetails.paths.filter { !it.isCritical && !it.isCut && it.isCuttable }
+        applyPathChanges(app, targets, true, "All paths")
     }
 
     fun restoreAllWakeUpPaths(app: InstalledAppItem) {
-        viewModelScope.launch {
-            preferences.setCutPathsForPackage(app.packageName, emptySet())
+        val targets = app.wakeUpDetails.paths.filter { it.isCut && it.isCuttable }
+        applyPathChanges(app, targets, false, "All paths")
+    }
 
-            if (preferences.mode == OperatingMode.ROOT) {
-                for (p in app.wakeUpDetails.paths) {
-                    RootExecutor.restoreSpecificWakeUpPath(p)
-                }
-                RootExecutor.restoreWakeUps(app.packageName)
-            } else {
-                engine.restoreWakeUps(app)
-            }
-
-            val currentSelected = _selectedAppForWakeup.value
-            if (currentSelected != null && currentSelected.packageName == app.packageName) {
-                val updatedPaths = currentSelected.wakeUpDetails.paths.map { it.copy(isCut = false) }
-                _selectedAppForWakeup.value = currentSelected.copy(
-                    wakeUpDetails = currentSelected.wakeUpDetails.copy(
-                        paths = updatedPaths,
-                        isCut = false
-                    )
-                )
-            }
-
-            _statusMessage.value = "Restored all wake-up paths for ${app.appName}"
-            refreshManagedAppsOnly(silent = true)
-        }
+    fun openAppSettingsScreen(packageName: String) {
+        engine.openAppDetails(packageName)
     }
 
     private val _showWakeUpManagerDialog = MutableStateFlow(false)
@@ -1258,98 +1300,143 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
     val detectedWakeUpEvents: StateFlow<List<com.example.model.DetectedWakeUpEvent>> =
         com.example.detector.BackgroundWakeUpDetector.detectedEvents
 
+    private suspend fun cutDetectedEvents(events: List<com.example.model.DetectedWakeUpEvent>) {
+        if (preferences.mode != OperatingMode.ROOT) {
+            _statusMessage.value = "Root is needed to cut wake-up paths"
+            return
+        }
+        if (events.isEmpty()) return
+        val shell = events.map { WakeUpIds.shellComponent(it.packageName, it.componentName) }
+        RootExecutor.setComponentsEnabled(shell, enabled = false)
+
+        for (ev in events) {
+            val kind = if (ev.rawReason.isNotBlank()) WakeUpIds.kindOfHosting(ev.rawReason) else WakeUpIds.kindFor(ev.pathType)
+            preferences.togglePathCut(ev.packageName, WakeUpIds.idFor(ev.packageName, kind, ev.componentName), true)
+            preferences.markDetectedWakeUpEventCut(ev.id)
+        }
+        com.example.detector.BackgroundWakeUpDetector.reload(preferences)
+
+        // Stop the running process once per app so the cut takes effect now
+        RootExecutor.forceStopPackages(events.map { it.packageName }.distinct())
+
+        val open = _selectedAppForWakeup.value
+        if (open != null) deepInspectSingleApp(open.packageName)
+        refreshManagedAppsOnly(silent = true)
+    }
+
     fun cutDetectedWakeUpEvent(event: com.example.model.DetectedWakeUpEvent) {
         viewModelScope.launch(Dispatchers.IO) {
-            val pkg = event.packageName
-            val comp = event.componentName
-            val formattedComp = if (comp.contains("/")) comp else "$pkg/$comp"
-
-            val pathId = when (event.pathType) {
-                com.example.model.WakeUpPathType.PROVIDER_DOCUMENTS, com.example.model.WakeUpPathType.PROVIDER_CONTENT -> "$pkg:provider:$comp"
-                com.example.model.WakeUpPathType.SERVICE_SYNC_ADAPTER, com.example.model.WakeUpPathType.SERVICE_BACKGROUND, com.example.model.WakeUpPathType.SERVICE_FOREGROUND, com.example.model.WakeUpPathType.SERVICE_JOB -> "$pkg:service:$comp"
-                com.example.model.WakeUpPathType.RECEIVER_BOOT, com.example.model.WakeUpPathType.RECEIVER_CONNECTIVITY, com.example.model.WakeUpPathType.RECEIVER_POWER, com.example.model.WakeUpPathType.RECEIVER_CUSTOM -> "$pkg:receiver:$comp"
-                else -> "$pkg:comp:$comp"
-            }
-
-            preferences.togglePathCut(pkg, pathId, true)
-            preferences.markDetectedWakeUpEventCut(event.id)
-
+            cutDetectedEvents(listOf(event))
             if (preferences.mode == OperatingMode.ROOT) {
-                RootExecutor.executeCommand("pm disable $formattedComp")
-                RootExecutor.executeCommand("am force-stop $pkg")
-            } else {
-                RootExecutor.executeCommand("am force-stop $pkg")
+                _statusMessage.value = "Cut ${event.componentName.substringAfterLast('.')} and stopped ${event.appName}"
             }
-
-            _statusMessage.value = "Cut ${event.componentName.substringAfterLast('.')} and stopped ${event.appName}"
-            refreshManagedAppsOnly(silent = true)
         }
     }
 
     fun dismissDetectedWakeUpEvent(event: com.example.model.DetectedWakeUpEvent) {
         preferences.removeDetectedWakeUpEvent(event.id)
+        com.example.detector.BackgroundWakeUpDetector.reload(preferences)
     }
 
     fun cutAllDetectedWakeUps() {
         viewModelScope.launch(Dispatchers.IO) {
             val events = detectedWakeUpEvents.value.filter { !it.isCut }
-            for (ev in events) {
-                val pkg = ev.packageName
-                val comp = ev.componentName
-                val formattedComp = if (comp.contains("/")) comp else "$pkg/$comp"
-
-                val pathId = when (ev.pathType) {
-                    com.example.model.WakeUpPathType.PROVIDER_DOCUMENTS, com.example.model.WakeUpPathType.PROVIDER_CONTENT -> "$pkg:provider:$comp"
-                    com.example.model.WakeUpPathType.SERVICE_SYNC_ADAPTER, com.example.model.WakeUpPathType.SERVICE_BACKGROUND, com.example.model.WakeUpPathType.SERVICE_FOREGROUND, com.example.model.WakeUpPathType.SERVICE_JOB -> "$pkg:service:$comp"
-                    com.example.model.WakeUpPathType.RECEIVER_BOOT, com.example.model.WakeUpPathType.RECEIVER_CONNECTIVITY, com.example.model.WakeUpPathType.RECEIVER_POWER, com.example.model.WakeUpPathType.RECEIVER_CUSTOM -> "$pkg:receiver:$comp"
-                    else -> "$pkg:comp:$comp"
-                }
-                preferences.togglePathCut(pkg, pathId, true)
-                preferences.markDetectedWakeUpEventCut(ev.id)
-                if (preferences.mode == OperatingMode.ROOT) {
-                    RootExecutor.executeCommand("pm disable $formattedComp")
-                    RootExecutor.executeCommand("am force-stop $pkg")
-                }
+            cutDetectedEvents(events)
+            if (preferences.mode == OperatingMode.ROOT) {
+                _statusMessage.value = "Cut ${events.size} detected wake-up paths"
             }
-            _statusMessage.value = "Cut ${events.size} detected wake-up paths"
-            refreshManagedAppsOnly(silent = true)
         }
     }
 
     fun clearAllDetectedWakeUps() {
         preferences.clearAllDetectedWakeUpEvents()
+        com.example.detector.BackgroundWakeUpDetector.reload(preferences)
     }
 
     fun toggleWakeUpMonitoring(packageName: String): Boolean {
-        val newState = preferences.toggleWakeUpMonitoring(packageName)
-        _managedAppsFlow.value = _managedAppsFlow.value.map {
-            if (it.packageName == packageName) it.copy(isWakeUpMonitoringEnabled = newState) else it
-        }
-        if (newState) {
-            viewModelScope.launch(Dispatchers.IO) {
-                com.example.detector.BackgroundWakeUpDetector.scanForWakeUps(
-                    getApplication(),
-                    setOf(packageName),
-                    preferences
-                )
-            }
-        }
-        return newState
+        val enable = !preferences.isWakeUpMonitoringEnabled(packageName)
+        setWakeUpMonitoring(packageName, enable)
+        return preferences.isWakeUpMonitoringEnabled(packageName)
     }
 
     fun setWakeUpMonitoring(packageName: String, enabled: Boolean) {
-        preferences.setWakeUpMonitoring(packageName, enabled)
+        setWakeUpMonitoringBatch(setOf(packageName), enabled)
+    }
+
+    /** Needs root: the event log that names the component behind a start is not readable otherwise. */
+    fun setWakeUpMonitoringBatch(packages: Set<String>, enabled: Boolean) {
+        if (enabled && preferences.mode != OperatingMode.ROOT) {
+            _statusMessage.value = "Wake-up monitoring needs root"
+            return
+        }
+        for (pkg in packages) {
+            if (preferences.isWakeUpMonitoringEnabled(pkg) != enabled) {
+                preferences.setWakeUpMonitoring(pkg, enabled)
+            }
+        }
         _managedAppsFlow.value = _managedAppsFlow.value.map {
-            if (it.packageName == packageName) it.copy(isWakeUpMonitoringEnabled = enabled) else it
+            if (packages.contains(it.packageName)) it.copy(isWakeUpMonitoringEnabled = enabled) else it
+        }
+        val open = _selectedAppForWakeup.value
+        if (open != null && packages.contains(open.packageName)) {
+            _selectedAppForWakeup.value = open.copy(isWakeUpMonitoringEnabled = enabled)
         }
         if (enabled) {
+            // Make sure the daemon (and its event stream) is running, then show what already happened today
+            com.example.service.ForCifyDaemonService.start(getApplication<Application>())
             viewModelScope.launch(Dispatchers.IO) {
-                com.example.detector.BackgroundWakeUpDetector.scanForWakeUps(
-                    getApplication(),
-                    setOf(packageName),
-                    preferences
-                )
+                com.example.detector.BackgroundWakeUpDetector.scanForWakeUps(getApplication<Application>(), packages, preferences)
+                _selectedAppForWakeup.value?.let { deepInspectSingleApp(it.packageName) }
             }
+            _statusMessage.value = if (packages.size == 1) "Monitoring started" else "Monitoring ${packages.size} apps"
+        } else {
+            com.example.detector.BackgroundWakeUpDetector.reload(preferences)
+            _statusMessage.value = "Monitoring stopped"
+        }
+    }
+
+    // ---- batch actions for the selection bar
+
+    fun setIgnoreWorkingStateBatch(packages: Set<String>, ignore: Boolean) {
+        for (pkg in packages) {
+            if (preferences.isWorkingStateIgnored(pkg) != ignore) preferences.toggleIgnoreWorkingState(pkg)
+        }
+        _managedAppsFlow.value = _managedAppsFlow.value.map {
+            if (packages.contains(it.packageName)) it.copy(ignoreWorkingState = ignore) else it
+        }
+        _statusMessage.value = if (ignore) "Working state ignored for ${packages.size} app(s)" else "Working state protected for ${packages.size} app(s)"
+        refreshManagedAppsOnly(silent = true)
+    }
+
+    fun setRestrictForegroundBatch(packages: Set<String>, restrict: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            for (pkg in packages) {
+                if (preferences.isRestrictRunningAsForeground(pkg) != restrict) {
+                    preferences.toggleRestrictRunningAsForeground(pkg)
+                }
+            }
+            if (preferences.mode == OperatingMode.ROOT) {
+                val mode = if (restrict) "ignore" else "default"
+                for (pkg in packages) {
+                    RootExecutor.setAppOps(pkg, listOf("START_FOREGROUND", "RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND"), mode)
+                }
+            }
+            _managedAppsFlow.value = _managedAppsFlow.value.map {
+                if (packages.contains(it.packageName)) it.copy(isRestrictedForeground = restrict) else it
+            }
+            _statusMessage.value = if (restrict) "Restricted running as foreground" else "Allowed running as foreground"
+            refreshManagedAppsOnly(silent = true)
+        }
+    }
+
+    fun removeAppsFromFreezeList(packages: Set<String>) {
+        viewModelScope.launch {
+            for (pkg in packages) {
+                database.appDao().deleteApp(pkg)
+                AppStateHub.forget(pkg)
+            }
+            _managedAppsFlow.value = _managedAppsFlow.value.filter { !packages.contains(it.packageName) }
+            _statusMessage.value = "Removed ${packages.size} app(s) from list"
         }
     }
 

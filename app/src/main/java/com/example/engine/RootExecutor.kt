@@ -451,82 +451,93 @@ object RootExecutor {
         }
     }
 
-    suspend fun cutSpecificWakeUpPath(path: com.example.model.WakeUpPath): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            when (path.type) {
-                com.example.model.WakeUpPathType.PROVIDER_DOCUMENTS,
-                com.example.model.WakeUpPathType.PROVIDER_CONTENT,
-                com.example.model.WakeUpPathType.SERVICE_SYNC_ADAPTER,
-                com.example.model.WakeUpPathType.RECEIVER_BOOT,
-                com.example.model.WakeUpPathType.RECEIVER_CONNECTIVITY,
-                com.example.model.WakeUpPathType.RECEIVER_POWER,
-                com.example.model.WakeUpPathType.RECEIVER_USER_PRESENT,
-                com.example.model.WakeUpPathType.RECEIVER_TRACKER,
-                com.example.model.WakeUpPathType.RECEIVER_PUSH,
-                com.example.model.WakeUpPathType.RECEIVER_PACKAGE,
-                com.example.model.WakeUpPathType.RECEIVER_CUSTOM,
-                com.example.model.WakeUpPathType.SERVICE_BACKGROUND,
-                com.example.model.WakeUpPathType.SERVICE_FOREGROUND,
-                com.example.model.WakeUpPathType.SERVICE_JOB -> {
-                    // Disable specific component at system level using pm disable (requires pkg/component)
-                    val comp = if (path.componentName.contains("/")) path.componentName else "${path.packageName}/${path.componentName}"
-                    executeCommand("pm disable $comp")
-                }
-                com.example.model.WakeUpPathType.OP_WAKE_LOCK -> {
-                    executeCommand("cmd appops set ${path.packageName} WAKE_LOCK ignore")
-                }
-                com.example.model.WakeUpPathType.OP_RUN_IN_BACKGROUND -> {
-                    executeCommand("cmd appops set ${path.packageName} RUN_IN_BACKGROUND ignore")
-                }
-                com.example.model.WakeUpPathType.OP_SCHEDULED_ALARM -> {
-                    executeCommand("cmd appops set ${path.packageName} SCHEDULE_EXACT_ALARM ignore")
-                }
-                com.example.model.WakeUpPathType.BATTERY_OPTIMIZATION -> {
-                    executeCommand("dumpsys deviceidle whitelist -${path.packageName}")
-                }
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+    // ------------------------------------------------------------------ component / app-op control
+
+    private val SAFE_COMPONENT = Regex("^[A-Za-z0-9._]+/[A-Za-z0-9._$]+$")
+
+    /** Single quote a value for the root shell. Class names can contain '$' (inner classes). */
+    private fun shq(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    /** "pkg/Class" with a fully qualified class, never ".Class". */
+    fun normalizeComponent(pkg: String, component: String): String {
+        val cls = if (component.contains("/")) component.substringAfter("/") else component
+        val fullCls = if (cls.startsWith(".")) pkg + cls else cls
+        return "$pkg/$fullCls"
     }
 
-    suspend fun restoreSpecificWakeUpPath(path: com.example.model.WakeUpPath): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            when (path.type) {
-                com.example.model.WakeUpPathType.PROVIDER_DOCUMENTS,
-                com.example.model.WakeUpPathType.PROVIDER_CONTENT,
-                com.example.model.WakeUpPathType.SERVICE_SYNC_ADAPTER,
-                com.example.model.WakeUpPathType.RECEIVER_BOOT,
-                com.example.model.WakeUpPathType.RECEIVER_CONNECTIVITY,
-                com.example.model.WakeUpPathType.RECEIVER_POWER,
-                com.example.model.WakeUpPathType.RECEIVER_USER_PRESENT,
-                com.example.model.WakeUpPathType.RECEIVER_TRACKER,
-                com.example.model.WakeUpPathType.RECEIVER_PUSH,
-                com.example.model.WakeUpPathType.RECEIVER_PACKAGE,
-                com.example.model.WakeUpPathType.RECEIVER_CUSTOM,
-                com.example.model.WakeUpPathType.SERVICE_BACKGROUND,
-                com.example.model.WakeUpPathType.SERVICE_FOREGROUND,
-                com.example.model.WakeUpPathType.SERVICE_JOB -> {
-                    val comp = if (path.componentName.contains("/")) path.componentName else "${path.packageName}/${path.componentName}"
-                    executeCommand("pm enable $comp")
-                }
-                com.example.model.WakeUpPathType.OP_WAKE_LOCK -> {
-                    executeCommand("cmd appops set ${path.packageName} WAKE_LOCK default")
-                }
-                com.example.model.WakeUpPathType.OP_RUN_IN_BACKGROUND -> {
-                    executeCommand("cmd appops set ${path.packageName} RUN_IN_BACKGROUND default; cmd appops set ${path.packageName} RUN_ANY_IN_BACKGROUND default; cmd appops set ${path.packageName} START_FOREGROUND default")
-                }
-                com.example.model.WakeUpPathType.OP_SCHEDULED_ALARM -> {
-                    executeCommand("cmd appops set ${path.packageName} SCHEDULE_EXACT_ALARM default")
-                }
-                com.example.model.WakeUpPathType.BATTERY_OPTIMIZATION -> {
-                    executeCommand("dumpsys deviceidle whitelist +${path.packageName}")
-                }
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+    /**
+     * Enables or disables components with one shell round trip.
+     * The result only says the command ran. Callers must read the real state back from PackageManager.
+     */
+    suspend fun setComponentsEnabled(components: Collection<String>, enabled: Boolean): Result<String> =
+        withContext(Dispatchers.IO) {
+            val safe = components.filter { SAFE_COMPONENT.matches(it) }.distinct()
+            if (safe.isEmpty()) return@withContext Result.success("")
+            val verb = if (enabled) "enable" else "disable"
+            val script = safe.joinToString("; ") { "pm $verb ${shq(it)} >/dev/null 2>&1" }
+            executeCommand(script)
         }
+
+    suspend fun setComponentEnabled(component: String, enabled: Boolean): Result<String> =
+        setComponentsEnabled(listOf(component), enabled)
+
+    private val OPS_OF_INTEREST = setOf(
+        "WAKE_LOCK", "RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND", "SCHEDULE_EXACT_ALARM", "START_FOREGROUND"
+    )
+
+    /**
+     * Current app-op modes of a package ("allow", "ignore", "deny", "default").
+     * An op missing from the map is at its default. Returns null when the root command failed.
+     */
+    suspend fun queryAppOpModes(packageName: String): Map<String, String>? = withContext(Dispatchers.IO) {
+        if (!SAFE_PKG.matches(packageName)) return@withContext null
+        val out = executeCommand("cmd appops get $packageName 2>&1").getOrNull().orEmpty()
+        if (out.isBlank()) return@withContext null
+        val modes = HashMap<String, String>()
+        for (line in out.lineSequence()) {
+            val t = line.trim()
+            val name = t.substringBefore(':', "").trim()
+            if (name in OPS_OF_INTEREST) {
+                modes[name] = t.substringAfter(':').trim().substringBefore(';').trim().lowercase()
+            }
+        }
+        modes
     }
+
+    suspend fun setAppOps(packageName: String, ops: List<String>, mode: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            if (!SAFE_PKG.matches(packageName)) return@withContext Result.failure(IllegalArgumentException("Bad package"))
+            val safeOps = ops.filter { it in OPS_OF_INTEREST }
+            if (safeOps.isEmpty()) return@withContext Result.success("")
+            val safeMode = if (mode == "ignore" || mode == "default" || mode == "allow") mode else "default"
+            executeCommand(safeOps.joinToString("; ") { "cmd appops set $packageName $it $safeMode >/dev/null 2>&1" })
+        }
+
+    /** Cuts one path. Component paths use pm disable, the rest use app ops or the doze whitelist. */
+    suspend fun cutSpecificWakeUpPath(path: com.example.model.WakeUpPath): Result<Unit> = applyWakeUpPath(path, cut = true)
+
+    suspend fun restoreSpecificWakeUpPath(path: com.example.model.WakeUpPath): Result<Unit> = applyWakeUpPath(path, cut = false)
+
+    private suspend fun applyWakeUpPath(path: com.example.model.WakeUpPath, cut: Boolean): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val pkg = path.packageName
+                if (!SAFE_PKG.matches(pkg)) return@withContext Result.failure(IllegalArgumentException("Bad package"))
+                when (path.type) {
+                    com.example.model.WakeUpPathType.OP_WAKE_LOCK ->
+                        setAppOps(pkg, listOf("WAKE_LOCK"), if (cut) "ignore" else "default")
+                    com.example.model.WakeUpPathType.OP_SCHEDULED_ALARM ->
+                        setAppOps(pkg, listOf("SCHEDULE_EXACT_ALARM"), if (cut) "ignore" else "default")
+                    com.example.model.WakeUpPathType.OP_RUN_IN_BACKGROUND ->
+                        setAppOps(pkg, listOf("RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND"), if (cut) "ignore" else "default")
+                    com.example.model.WakeUpPathType.BATTERY_OPTIMIZATION ->
+                        executeCommand("dumpsys deviceidle whitelist ${if (cut) "-" else "+"}$pkg >/dev/null 2>&1")
+                    else ->
+                        setComponentEnabled(normalizeComponent(pkg, path.componentName), enabled = !cut)
+                }
+                Result.success(Unit)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
 }
