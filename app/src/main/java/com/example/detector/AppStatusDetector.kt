@@ -340,6 +340,14 @@ class AppStatusDetector(private val context: Context) {
 
         // 3. Instant Messaging & Calling (Notifications / calls not appearing)
         val isMessengerOrCalling = pkg == "com.whatsapp" ||
+            pkg.startsWith("com.whatsapp.") ||
+            pkg == "com.google.android.apps.messaging" ||
+            pkg == "com.samsung.android.messaging" ||
+            pkg == "com.imo.android.imoim" ||
+            pkg == "com.snapchat.android" ||
+            pkgTokens.contains("messaging") ||
+            pkgTokens.contains("messenger") ||
+            pkgTokens.contains("sms") ||
             pkg == "com.facebook.orca" ||
             pkg == "com.facebook.lite" ||
             pkg == "com.instagram.android" ||
@@ -352,6 +360,9 @@ class AppStatusDetector(private val context: Context) {
             pkg == "jp.naver.line.android" ||
             name.contains("whatsapp") ||
             name.contains("messenger") ||
+            name.contains("messaging") ||
+            nameTokens.contains("messages") ||
+            nameTokens.contains("sms") ||
             name.contains("telegram") ||
             name.contains("signal") ||
             name.contains("discord") ||
@@ -410,17 +421,32 @@ class AppStatusDetector(private val context: Context) {
             return Pair(true, "Home Launcher (closing will reset home screen and recents)")
         }
 
-        // 7. VPN / Network Filters
-        val isVpn = pkg.contains("vpn") ||
-            name.contains("vpn") ||
-            pkg.contains("wireguard") ||
-            pkg.contains("adguard") ||
-            name.contains("adguard") ||
-            name.contains("clash") ||
-            pkg.contains("clash")
+        // 7. Job apps (job alerts and circulars arrive as notifications)
+        val isJobApp = pkg.contains("job") ||
+            name.contains("job") ||
+            pkg.contains("career") ||
+            name.contains("career") ||
+            pkg.contains("recruit") ||
+            name.contains("recruit") ||
+            pkg.contains("circular") ||
+            name.contains("circular")
 
-        if (isVpn) {
-            return Pair(true, "VPN / Network Service (disconnects active filtering/proxy)")
+        if (isJobApp) {
+            return Pair(true, "Job Alerts (new job notifications will be missed)")
+        }
+
+        // 8. Phone / Dialer apps (incoming calls and caller ID)
+        val isPhoneApp = pkg.contains("dialer") ||
+            pkg.contains("incallui") ||
+            pkg.contains("truecaller") ||
+            pkgTokens.contains("phone") ||
+            pkgTokens.contains("telecom") ||
+            name.contains("dialer") ||
+            name.contains("truecaller") ||
+            name == "phone"
+
+        if (isPhoneApp) {
+            return Pair(true, "Phone / Dialer (incoming calls may not ring)")
         }
 
         return Pair(false, "")

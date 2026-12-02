@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerOff
@@ -105,6 +106,9 @@ import com.example.model.InstalledAppItem
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.BadgeShape
 import com.example.ui.components.ExpressiveLoader
+import com.example.ui.components.ExpressiveMenu
+import com.example.ui.components.ExpressiveMenuDivider
+import com.example.ui.components.ExpressiveMenuItem
 import com.example.ui.components.ExpressiveProgress
 import com.example.ui.components.ExpressiveSearchField
 import com.example.ui.components.SectionHeader
@@ -315,14 +319,9 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
                                 IconButton(onClick = { showMenu = true }) {
                                     Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options")
                                 }
-                                DropdownMenu(
+                                ExpressiveMenu(
                                     expanded = showMenu,
-                                    onDismissRequest = { showMenu = false },
-                                    modifier = Modifier.widthIn(min = 220.dp),
-                                    shape = RoundedCornerShape(24.dp),
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    tonalElevation = 0.dp,
-                                    shadowElevation = 8.dp
+                                    onDismissRequest = { showMenu = false }
                                 ) {
                                     MenuRow(Icons.Default.Refresh, "Refresh status") {
                                         showMenu = false
@@ -332,10 +331,11 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
                                         showMenu = false
                                         viewModel.openCutBootDialog()
                                     }
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant
-                                    )
+                                    MenuRow(Icons.Default.Memory, "RAM usage") {
+                                        showMenu = false
+                                        viewModel.openRamUsageDialog()
+                                    }
+                                    ExpressiveMenuDivider()
                                     MenuRow(Icons.Default.Settings, "Settings") {
                                         showMenu = false
                                         showSettings = true
@@ -691,27 +691,17 @@ private fun MenuRow(
     subtitle: String? = null,
     checked: Boolean? = null,
     enabled: Boolean = true,
+    destructive: Boolean = false,
     onClick: () -> Unit
 ) {
-    DropdownMenuItem(
-        text = {
-            Column {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                if (subtitle != null) {
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        },
-        leadingIcon = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        trailingIcon = if (checked == true) {
-            { Icon(Icons.Default.Check, contentDescription = "On", tint = MaterialTheme.colorScheme.primary) }
-        } else null,
+    ExpressiveMenuItem(
+        icon = icon,
+        title = title,
+        onClick = onClick,
+        subtitle = subtitle,
+        checked = checked == true,
         enabled = enabled,
-        onClick = onClick
+        destructive = destructive
     )
 }
 
@@ -765,14 +755,10 @@ private fun SelectionTopBar(
                 IconButton(onClick = { onMenuExpandedChange(true) }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Options")
                 }
-                DropdownMenu(
+                ExpressiveMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { onMenuExpandedChange(false) },
-                    modifier = Modifier.widthIn(min = 260.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 8.dp
+                    minWidth = 270.dp
                 ) {
                     val monitorAllOn = selectedApps.isNotEmpty() && selectedApps.all { it.isWakeUpMonitoringEnabled }
                     val ignoreAllOn = selectedApps.isNotEmpty() && selectedApps.all { it.ignoreWorkingState }
@@ -799,10 +785,7 @@ private fun SelectionTopBar(
                         onMenuExpandedChange(false)
                         viewModel.setWakeUpMonitoringBatch(pkgs, !monitorAllOn)
                     }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
+                    ExpressiveMenuDivider()
                     MenuRow(
                         icon = Icons.Default.HourglassTop,
                         title = "Ignore working state",
@@ -821,11 +804,8 @@ private fun SelectionTopBar(
                         onMenuExpandedChange(false)
                         viewModel.setRestrictForegroundBatch(pkgs, !restrictAllOn)
                     }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
-                    MenuRow(Icons.Default.Delete, "Remove from ForCify") {
+                    ExpressiveMenuDivider()
+                    MenuRow(Icons.Default.Delete, "Remove from ForCify", destructive = true) {
                         onMenuExpandedChange(false)
                         viewModel.removeAppsFromFreezeList(pkgs)
                         onDone()

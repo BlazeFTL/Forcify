@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AppRamUsageItem
 import com.example.model.SystemRamOverview
 import com.example.ui.components.AppIconImage
+import com.example.ui.components.ExpressiveMenu
+import com.example.ui.components.ExpressiveMenuSwitchItem
 import com.example.ui.theme.StateFree
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -164,31 +166,14 @@ fun RamUsageBottomSheet(
                     IconButton(onClick = { showOptionsMenu = true }) {
                         Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options")
                     }
-                    DropdownMenu(
+                    ExpressiveMenu(
                         expanded = showOptionsMenu,
-                        onDismissRequest = { showOptionsMenu = false },
-                        shape = RoundedCornerShape(12.dp),
-                        containerColor = Color.White
+                        onDismissRequest = { showOptionsMenu = false }
                     ) {
-                        DropdownMenuItem(
-                            text = {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Hide system apps", fontSize = 13.sp)
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Checkbox(
-                                        checked = hideSystemApps,
-                                        onCheckedChange = null,
-                                        colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                                    )
-                                }
-                            },
-                            onClick = {
-                                onToggleHideSystemApps(!hideSystemApps)
-                            }
+                        ExpressiveMenuSwitchItem(
+                            title = "Hide system apps",
+                            checked = hideSystemApps,
+                            onCheckedChange = onToggleHideSystemApps
                         )
                     }
                 }

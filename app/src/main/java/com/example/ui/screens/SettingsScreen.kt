@@ -172,14 +172,6 @@ fun SettingsScreen(
                     title = "Tools",
                     rows = listOf(
                         SettingRow(
-                            icon = Icons.Default.Memory,
-                            title = "RAM usage",
-                            subtitle = "See which apps use memory and stop them",
-                            badge = BadgeShape.BURST,
-                            trailing = { ChevronIcon() },
-                            onClick = { viewModel.openRamUsageDialog() }
-                        ),
-                        SettingRow(
                             icon = Icons.Default.FileUpload,
                             title = "Export app list",
                             subtitle = "Copy or share your hibernation list",

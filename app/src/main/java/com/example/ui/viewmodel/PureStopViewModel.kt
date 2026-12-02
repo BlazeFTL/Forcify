@@ -89,7 +89,7 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
     private val _hasUsageAccess = MutableStateFlow(detector.hasUsageStatsPermission())
     val hasUsageAccess: StateFlow<Boolean> = _hasUsageAccess.asStateFlow()
 
-    private val _isAccessibilityEnabled = MutableStateFlow(ForceStopAccessibilityService.isRunning())
+    private val _isAccessibilityEnabled = MutableStateFlow(ForceStopAccessibilityService.isEnabled(application))
     val isAccessibilityEnabled: StateFlow<Boolean> = _isAccessibilityEnabled.asStateFlow()
 
     private val _isIgnoringBattery = MutableStateFlow(isIgnoringBatteryOptimization())
@@ -377,8 +377,19 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
 
     fun checkPermissions() {
         _hasUsageAccess.value = detector.hasUsageStatsPermission()
-        _isAccessibilityEnabled.value = ForceStopAccessibilityService.isRunning()
+        _isAccessibilityEnabled.value = ForceStopAccessibilityService.isEnabled(getApplication<Application>())
         _isIgnoringBattery.value = isIgnoringBatteryOptimization()
+    }
+
+    /** Re-checks a few times: Android binds a freshly enabled accessibility service a moment late. */
+    fun checkPermissionsWithRetry() {
+        checkPermissions()
+        viewModelScope.launch {
+            for (wait in longArrayOf(400, 800, 1500, 2500)) {
+                kotlinx.coroutines.delay(wait)
+                checkPermissions()
+            }
+        }
     }
 
     private fun isIgnoringBatteryOptimization(): Boolean {
@@ -902,7 +913,7 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Skips system apps, apps that need boot (alarms, VPN, messengers) and ForCify itself. */
+    /** Skips system apps, apps that need boot (alarms, messengers, calls) and ForCify itself. */
     fun cutAllBootReceivers() {
         val targets = _bootReceiverApps.value
             .filter { !it.isCut && !it.isProtected }

@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +61,9 @@ import com.example.model.InstalledAppItem
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.AppStatusBadge
 import com.example.ui.components.ExpressiveLoader
+import com.example.ui.components.ExpressiveMenu
+import com.example.ui.components.ExpressiveMenuLabel
+import com.example.ui.components.ExpressiveMenuSwitchItem
 import com.example.ui.components.ExpressiveSearchField
 import com.example.ui.components.ExpressiveSwitch
 import com.example.ui.components.SectionHeader
@@ -90,6 +97,8 @@ fun AddAppsDialog(
     var currentFilter by remember { mutableStateOf(AddAppFilter.ALL) }
     var showOptionsMenu by remember { mutableStateOf(false) }
     var selectedPackages by remember { mutableStateOf(setOf<String>()) }
+    var rangeAnchor by remember { mutableStateOf<String?>(null) }
+    val haptics = LocalHapticFeedback.current
 
     // Candidate apps: not managed yet, system filter, search, state filter, sorting
     val candidateApps = remember(allApps, managedPackageNames, searchQuery, currentFilter, hideSystemApps, sortOption) {
@@ -125,6 +134,32 @@ fun AddAppsDialog(
 
     fun toggle(pkg: String) {
         selectedPackages = if (selectedPackages.contains(pkg)) selectedPackages - pkg else selectedPackages + pkg
+    }
+
+    // Order the list is drawn in: safe apps first, then the "not safe" group.
+    val displayedApps = remember(safeCandidateApps, unsafeCandidateApps) {
+        safeCandidateApps + unsafeCandidateApps
+    }
+
+    // Long press two apps: everything between them (inclusive) gets selected.
+    fun onRowLongPress(pkg: String) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        val anchor = rangeAnchor
+        val anchorIndex = if (anchor == null) -1 else displayedApps.indexOfFirst { it.packageName == anchor }
+        if (anchor == null || anchorIndex < 0) {
+            rangeAnchor = pkg
+            selectedPackages = selectedPackages + pkg
+        } else if (anchor == pkg) {
+            rangeAnchor = null
+        } else {
+            val targetIndex = displayedApps.indexOfFirst { it.packageName == pkg }
+            if (targetIndex >= 0) {
+                val from = minOf(anchorIndex, targetIndex)
+                val to = maxOf(anchorIndex, targetIndex)
+                selectedPackages = selectedPackages + displayedApps.subList(from, to + 1).map { it.packageName }
+            }
+            rangeAnchor = null
+        }
     }
 
     ModalBottomSheet(
@@ -259,7 +294,9 @@ fun AddAppsDialog(
                                 count = safeCandidateApps.size,
                                 selected = isSelected,
                                 caution = false,
-                                onToggle = { toggle(app.packageName) }
+                                isRangeStart = rangeAnchor == app.packageName,
+                                onToggle = { toggle(app.packageName) },
+                                onLongPress = { onRowLongPress(app.packageName) }
                             )
                         }
                     }
@@ -310,7 +347,9 @@ fun AddAppsDialog(
                                 count = unsafeCandidateApps.size,
                                 selected = isSelected,
                                 caution = true,
-                                onToggle = { toggle(app.packageName) }
+                                isRangeStart = rangeAnchor == app.packageName,
+                                onToggle = { toggle(app.packageName) },
+                                onLongPress = { onRowLongPress(app.packageName) }
                             )
                         }
                     }
@@ -331,9 +370,17 @@ fun AddAppsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (selectedPackages.isEmpty()) "No apps selected" else "${selectedPackages.size} selected",
+                        text = when {
+                            rangeAnchor != null -> "Long press another app to select the range"
+                            selectedPackages.isEmpty() -> "No apps selected"
+                            else -> "${selectedPackages.size} selected"
+                        },
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
                     )
                     Button(
                         onClick = {
@@ -352,6 +399,7 @@ fun AddAppsDialog(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AddAppRow(
     modifier: Modifier,
@@ -360,7 +408,9 @@ private fun AddAppRow(
     count: Int,
     selected: Boolean,
     caution: Boolean,
-    onToggle: () -> Unit
+    isRangeStart: Boolean,
+    onToggle: () -> Unit,
+    onLongPress: () -> Unit
 ) {
     val shape = rememberGroupedShape(index = index, count = count, expanded = selected)
     val container by animateColorAsState(
@@ -379,7 +429,7 @@ private fun AddAppRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable(onClick = onToggle),
+            .combinedClickable(onClick = onToggle, onLongClick = onLongPress),
         shape = shape,
         color = container
     ) {
@@ -406,6 +456,14 @@ private fun AddAppRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (isRangeStart) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TonalPill(
+                            text = "Range start",
+                            container = MaterialTheme.colorScheme.primary,
+                            content = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                     if (app.isSystemApp) {
                         Spacer(modifier = Modifier.width(6.dp))
                         TonalPill(
@@ -465,31 +523,21 @@ private fun SortFilterMenu(
     hideSystemApps: Boolean,
     onToggleHideSystemApps: (Boolean) -> Unit
 ) {
-    DropdownMenu(
+    ExpressiveMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(min = 260.dp),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 0.dp,
-        shadowElevation = 8.dp
+        minWidth = 260.dp
     ) {
-        Text(
-            text = "Sort by",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp)
-        )
+        ExpressiveMenuLabel("Sort by")
         for (option in AppSortOption.values()) {
             val isSelected = option == sortOption
             Row(
                 modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 1.dp)
                     .fillMaxWidth()
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                     .clickable { onSelectSortOption(option) }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
@@ -510,30 +558,12 @@ private fun SortFilterMenu(
                 )
             }
         }
-
-        Text(
-            text = "Filter",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)
+        ExpressiveMenuLabel("Filter")
+        ExpressiveMenuSwitchItem(
+            title = "Hide system apps",
+            checked = hideSystemApps,
+            onCheckedChange = onToggleHideSystemApps
         )
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 8.dp, vertical = 1.dp)
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .clickable { onToggleHideSystemApps(!hideSystemApps) }
-                .padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "Hide system apps",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            ExpressiveSwitch(checked = hideSystemApps, onCheckedChange = { onToggleHideSystemApps(it) })
-        }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
     }
 }

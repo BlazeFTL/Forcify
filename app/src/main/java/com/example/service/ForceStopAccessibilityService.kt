@@ -2,6 +2,7 @@ package com.example.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -194,6 +195,24 @@ class ForceStopAccessibilityService : AccessibilityService() {
         val stoppedPackageFlow: SharedFlow<String> = _stoppedPackageFlow.asSharedFlow()
 
         fun isRunning(): Boolean = instance != null
+
+        /**
+         * True once the user switched the service on, even before Android has bound it.
+         * Right after returning from Settings the binding can lag, so [isRunning] alone reads false.
+         */
+        fun isEnabled(context: Context): Boolean {
+            if (instance != null) return true
+            return try {
+                val expected = ComponentName(context, ForceStopAccessibilityService::class.java)
+                val enabled = Settings.Secure.getString(
+                    context.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                ) ?: return false
+                enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
+            } catch (e: Exception) {
+                false
+            }
+        }
 
         fun openAccessibilitySettings(context: Context) {
             try {

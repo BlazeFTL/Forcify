@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.checkPermissions()
+        viewModel.checkPermissionsWithRetry()
         viewModel.refreshManagedAppsOnly(silent = true)
         viewModel.startLiveMonitoring()
     }
