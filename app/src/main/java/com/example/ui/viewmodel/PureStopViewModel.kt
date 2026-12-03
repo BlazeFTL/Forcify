@@ -1375,6 +1375,28 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun restoreDetectedWakeUpEvent(event: com.example.model.DetectedWakeUpEvent) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (preferences.mode != OperatingMode.ROOT) {
+                _statusMessage.value = "Root is needed to restore wake-up paths"
+                return@launch
+            }
+            RootExecutor.setComponentsEnabled(
+                listOf(WakeUpIds.shellComponent(event.packageName, event.componentName)),
+                enabled = true
+            )
+            val kind = if (event.rawReason.isNotBlank()) WakeUpIds.kindOfHosting(event.rawReason) else WakeUpIds.kindFor(event.pathType)
+            preferences.togglePathCut(event.packageName, WakeUpIds.idFor(event.packageName, kind, event.componentName), false)
+            preferences.markDetectedWakeUpEventRestored(event.id)
+            com.example.detector.BackgroundWakeUpDetector.reload(preferences)
+
+            val open = _selectedAppForWakeup.value
+            if (open != null) deepInspectSingleApp(open.packageName)
+            refreshManagedAppsOnly(silent = true)
+            _statusMessage.value = "Restored ${event.componentName.substringAfterLast('.')}"
+        }
+    }
+
     fun dismissDetectedWakeUpEvent(event: com.example.model.DetectedWakeUpEvent) {
         preferences.removeDetectedWakeUpEvent(event.id)
         com.example.detector.BackgroundWakeUpDetector.reload(preferences)

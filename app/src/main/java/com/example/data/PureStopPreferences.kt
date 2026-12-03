@@ -295,6 +295,13 @@ class PureStopPreferences(context: Context) {
         persistDetectedEvents(current)
     }
 
+    fun markDetectedWakeUpEventRestored(id: String) {
+        val current = getDetectedWakeUpEvents().map {
+            if (it.id == id || it.componentName == id) it.copy(isCut = false) else it
+        }
+        persistDetectedEvents(current)
+    }
+
     fun removeDetectedWakeUpEvent(id: String) {
         val current = getDetectedWakeUpEvents().filter { it.id != id && it.componentName != id }
         persistDetectedEvents(current)

@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
@@ -723,7 +728,9 @@ fun ExpressiveMenuDivider() {
 
 /**
  * Modal sheet in a plain dialog window. It has no drag handling, so it only closes through the X button,
- * back, or (when [fullScreen] is false) a tap on the scrim. It sits below the status bar and above the keyboard.
+ * back, or (when [fullScreen] is false) a tap on the scrim.
+ * Full screen: the background fills the whole window and the content sits below the status bar.
+ * Not full screen: a bottom sheet under the status bar. Both rise above the keyboard.
  */
 @Composable
 fun ExpressiveSheet(
@@ -746,10 +753,17 @@ fun ExpressiveSheet(
             decorFitsSystemWindows = false
         )
     ) {
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val view = LocalView.current
+        val window = (view.parent as? DialogWindowProvider)?.window
+        val lightBackground = containerColor.luminance() > 0.5f
         SideEffect {
-            window?.setDimAmount(0f)
-            window?.setWindowAnimations(-1)
+            if (window != null) {
+                window.setDimAmount(0f)
+                window.setWindowAnimations(-1)
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightNavigationBars = lightBackground
+                if (fullScreen) controller.isAppearanceLightStatusBars = lightBackground
+            }
         }
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedVisibility(
@@ -775,18 +789,32 @@ fun ExpressiveSheet(
                 enter = slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it },
                 exit = slideOutVertically(tween(220, easing = FastOutLinearInEasing)) { it }
             ) {
-                Surface(
-                    modifier = modifier
-                        .then(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                        .statusBarsPadding()
-                        .imePadding(),
-                    shape = shape,
-                    color = containerColor
-                ) {
-                    Column(
-                        modifier = if (fullScreen) Modifier.fillMaxSize() else Modifier,
-                        content = content
-                    )
+                if (fullScreen) {
+                    Surface(
+                        modifier = modifier
+                            .fillMaxSize()
+                            .imePadding(),
+                        shape = RectangleShape,
+                        color = containerColor
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding(),
+                            content = content
+                        )
+                    }
+                } else {
+                    Surface(
+                        modifier = modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .imePadding(),
+                        shape = shape,
+                        color = containerColor
+                    ) {
+                        Column(content = content)
+                    }
                 }
             }
         }
@@ -799,13 +827,15 @@ fun ExpressiveFilterTabs(
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = modifier
             .clip(CircleShape)
             .background(scheme.surfaceContainerHigh)
+            .horizontalScroll(rememberScrollState())
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -827,16 +857,67 @@ fun ExpressiveFilterTabs(
                     .clip(CircleShape)
                     .background(container)
                     .clickable { onSelect(index) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                     color = textColor,
                     maxLines = 1
                 )
             }
         }
+    }
+}
+
+enum class PillStyle { PRIMARY, TONAL, NEUTRAL }
+
+/** Rounded action button in the app style. PRIMARY is filled blue, TONAL is soft blue, NEUTRAL is soft grey. */
+@Composable
+fun ExpressivePill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    style: PillStyle = PillStyle.TONAL,
+    enabled: Boolean = true
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container = when (style) {
+        PillStyle.PRIMARY -> scheme.primary
+        PillStyle.TONAL -> scheme.primaryContainer
+        PillStyle.NEUTRAL -> scheme.surfaceContainerHigh
+    }
+    val content = when (style) {
+        PillStyle.PRIMARY -> scheme.onPrimary
+        PillStyle.TONAL -> scheme.onPrimaryContainer
+        PillStyle.NEUTRAL -> scheme.onSurfaceVariant
+    }
+    val textColor = if (enabled) content else scheme.onSurface.copy(alpha = 0.38f)
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (enabled) container else scheme.surfaceContainerHigh)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = textColor,
+            maxLines = 1
+        )
     }
 }

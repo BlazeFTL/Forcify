@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import com.example.ui.components.PillStyle
+import com.example.ui.components.ExpressivePill
+import com.example.ui.components.ExpressiveFilterTabs
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Check
 import com.example.ui.components.ExpressiveSheet
 import androidx.compose.material3.SheetValue
 import androidx.activity.compose.BackHandler
@@ -177,31 +182,20 @@ fun CutBootReceiversDialog(
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                for (f in BootFilter.values()) {
-                    FilterChip(
-                        selected = filter == f,
-                        onClick = { filter = f },
-                        label = { Text(f.label) },
-                        shape = CircleShape,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    )
-                }
-                FilterChip(
-                    selected = showSystem,
+                ExpressiveFilterTabs(
+                    labels = BootFilter.values().map { it.label },
+                    selectedIndex = filter.ordinal,
+                    onSelect = { filter = BootFilter.values()[it] }
+                )
+                ExpressivePill(
+                    text = "System apps",
                     onClick = { viewModel.setShowSystemAppsInBootList(!showSystem) },
-                    label = { Text("System apps") },
-                    shape = CircleShape,
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    icon = if (showSystem) Icons.Default.Check else null,
+                    style = if (showSystem) PillStyle.TONAL else PillStyle.NEUTRAL
                 )
             }
 
@@ -210,22 +204,23 @@ fun CutBootReceiversDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilledTonalButton(
+                    ExpressivePill(
+                        text = "Cut all safe ($safeToCut)",
                         onClick = { showCutAllConfirm = true },
+                        icon = Icons.Default.ContentCut,
+                        style = PillStyle.PRIMARY,
                         enabled = safeToCut > 0
-                    ) {
-                        Icon(Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Cut all safe ($safeToCut)")
-                    }
+                    )
                     if (cutApps.isNotEmpty()) {
-                        TextButton(
-                            onClick = { viewModel.cutBootReceiversForPackages(cutApps.map { it.packageName }, cut = false) }
-                        ) {
-                            Text("Restore all (${cutApps.size})")
-                        }
+                        ExpressivePill(
+                            text = "Restore all (${cutApps.size})",
+                            onClick = { viewModel.cutBootReceiversForPackages(cutApps.map { it.packageName }, cut = false) },
+                            icon = Icons.Default.Restore,
+                            style = PillStyle.NEUTRAL
+                        )
                     }
                 }
             }
@@ -258,6 +253,9 @@ fun CutBootReceiversDialog(
                             isRoot = isRoot,
                             expanded = expandedPkg == item.packageName,
                             onExpand = { expandedPkg = if (expandedPkg == item.packageName) null else item.packageName },
+                            onRestore = {
+                                viewModel.cutBootReceiversForPackages(listOf(item.packageName), cut = false)
+                            },
                             onToggleCut = {
                                 if (item.isCut) {
                                     viewModel.cutBootReceiversForPackages(listOf(item.packageName), cut = false)
@@ -333,6 +331,7 @@ private fun BootAppRow(
     isRoot: Boolean,
     expanded: Boolean,
     onExpand: () -> Unit,
+    onRestore: () -> Unit,
     onToggleCut: () -> Unit
 ) {
     val shape = rememberGroupedShape(index = index, count = count, expanded = expanded)
@@ -375,6 +374,15 @@ private fun BootAppRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (item.isCut) RiskSafe else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (item.isPartiallyCut && !item.isCut && isRoot) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ExpressivePill(
+                            text = "Restore",
+                            onClick = onRestore,
+                            icon = Icons.Default.Restore,
+                            style = PillStyle.NEUTRAL
+                        )
+                    }
                     if (item.riskNote.isNotBlank() && !item.isCut) {
                         Spacer(modifier = Modifier.height(4.dp))
                         TonalPill(

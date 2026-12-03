@@ -621,6 +621,7 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
             onForceStop = { item -> viewModel.forceStopSingle(item) },
             onToggleMonitor = { enabled -> viewModel.setWakeUpMonitoring(app.packageName, enabled) },
             onCutDetectedEvent = { event -> viewModel.cutDetectedWakeUpEvent(event) },
+            onRestoreDetectedEvent = { event -> viewModel.restoreDetectedWakeUpEvent(event) },
             onDismissDetectedEvent = { event -> viewModel.dismissDetectedWakeUpEvent(event) },
             onOpenAppSettings = { viewModel.openAppSettingsScreen(app.packageName) }
         )

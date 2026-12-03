@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.ui.components.PillStyle
+import com.example.ui.components.ExpressivePill
+import com.example.ui.components.ExpressiveFilterTabs
+import androidx.compose.material.icons.filled.Restore
 import com.example.ui.components.ExpressiveSheet
 import androidx.compose.material3.SheetValue
 import androidx.activity.compose.BackHandler
@@ -153,6 +157,7 @@ fun WakeUpCutDialog(
     onForceStop: (InstalledAppItem) -> Unit,
     onToggleMonitor: (Boolean) -> Unit,
     onCutDetectedEvent: (DetectedWakeUpEvent) -> Unit,
+    onRestoreDetectedEvent: (DetectedWakeUpEvent) -> Unit,
     onDismissDetectedEvent: (DetectedWakeUpEvent) -> Unit,
     onOpenAppSettings: () -> Unit
 ) {
@@ -333,6 +338,7 @@ fun WakeUpCutDialog(
                             event = events[index],
                             isRoot = isRoot,
                             onCut = { onCutDetectedEvent(events[index]) },
+                            onRestore = { onRestoreDetectedEvent(events[index]) },
                             onDismiss = { onDismissDetectedEvent(events[index]) }
                         )
                     }
@@ -352,26 +358,28 @@ fun WakeUpCutDialog(
                     item(key = "bulk") {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            FilledTonalButton(
+                            ExpressivePill(
+                                text = "Cut safe ($cuttableSafe)",
                                 onClick = { onCutSafePaths(app) },
+                                icon = Icons.Default.ContentCut,
+                                style = PillStyle.PRIMARY,
                                 enabled = cuttableSafe > 0
-                            ) {
-                                Icon(Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Cut safe ($cuttableSafe)")
-                            }
-                            OutlinedButton(
+                            )
+                            ExpressivePill(
+                                text = "Cut all ($cuttableAll)",
                                 onClick = { showCutAllConfirm = true },
+                                style = PillStyle.TONAL,
                                 enabled = cuttableAll > 0
-                            ) {
-                                Text("Cut all ($cuttableAll)")
-                            }
+                            )
                             if (cutCount > 0) {
-                                TextButton(onClick = { onRestoreAllPaths(app) }) {
-                                    Text("Restore all")
-                                }
+                                ExpressivePill(
+                                    text = "Restore all",
+                                    onClick = { onRestoreAllPaths(app) },
+                                    icon = Icons.Default.Restore,
+                                    style = PillStyle.NEUTRAL
+                                )
                             }
                         }
                     }
@@ -380,29 +388,20 @@ fun WakeUpCutDialog(
                 // Filters
                 if (paths.isNotEmpty()) {
                     item(key = "filters") {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(0.dp)
-                        ) {
-                            for (f in PathFilter.values()) {
+                        ExpressiveFilterTabs(
+                            labels = PathFilter.values().map { f ->
                                 val count = when (f) {
                                     PathFilter.ALL -> paths.size
                                     PathFilter.SAFE -> safeCount
                                     PathFilter.CAUTION -> cautionCount
                                     PathFilter.HIGH -> highCount
                                 }
-                                FilterChip(
-                                    selected = filter == f,
-                                    onClick = { filter = f },
-                                    label = { Text("${f.label} ($count)") },
-                                    shape = CircleShape,
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                )
-                            }
-                        }
+                                "${f.label} $count"
+                            },
+                            selectedIndex = filter.ordinal,
+                            onSelect = { filter = PathFilter.values()[it] },
+                            compact = true
+                        )
                     }
                 }
 
@@ -590,6 +589,7 @@ private fun CaughtEventCard(
     event: DetectedWakeUpEvent,
     isRoot: Boolean,
     onCut: () -> Unit,
+    onRestore: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Surface(
@@ -642,17 +642,31 @@ private fun CaughtEventCard(
             )
             Spacer(modifier = Modifier.height(10.dp))
             if (event.isCut) {
-                TonalPill(
-                    text = "Cut",
-                    container = RiskSafeBg,
-                    content = RiskSafe
-                )
-            } else if (isRoot) {
-                Button(onClick = onCut) {
-                    Icon(Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Cut this path")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TonalPill(
+                        text = "Cut",
+                        container = RiskSafeBg,
+                        content = RiskSafe
+                    )
+                    if (isRoot) {
+                        ExpressivePill(
+                            text = "Restore",
+                            onClick = onRestore,
+                            icon = Icons.Default.Restore,
+                            style = PillStyle.NEUTRAL
+                        )
+                    }
                 }
+            } else if (isRoot) {
+                ExpressivePill(
+                    text = "Cut this path",
+                    onClick = onCut,
+                    icon = Icons.Default.ContentCut,
+                    style = PillStyle.PRIMARY
+                )
             }
         }
     }
