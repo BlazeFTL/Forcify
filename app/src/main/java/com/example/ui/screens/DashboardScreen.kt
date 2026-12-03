@@ -348,6 +348,7 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
                                             viewModel.openRamUsageDialog()
                                         }
                                     }
+                                    ExpressiveMenuDivider()
                                     ExpressiveMenuGroup {
                                         MenuRow(Icons.Default.Settings, "Settings", "Hibernation, mode and lists") {
                                             showMenu = false
@@ -800,6 +801,7 @@ private fun SelectionTopBar(
                         viewModel.setWakeUpMonitoringBatch(pkgs, !monitorAllOn)
                     }
                     }
+                    ExpressiveMenuDivider()
                     ExpressiveMenuGroup {
                     MenuRow(
                         icon = Icons.Default.HourglassTop,
@@ -820,6 +822,7 @@ private fun SelectionTopBar(
                         viewModel.setRestrictForegroundBatch(pkgs, !restrictAllOn)
                     }
                     }
+                    ExpressiveMenuDivider()
                     ExpressiveMenuGroup {
                     MenuRow(Icons.Default.Delete, "Remove from ForCify", destructive = true) {
                         onMenuExpandedChange(false)

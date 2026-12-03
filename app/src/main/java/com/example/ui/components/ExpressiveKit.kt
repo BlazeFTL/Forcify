@@ -1,5 +1,20 @@
 package com.example.ui.components
 
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -541,8 +556,8 @@ fun ExpressiveSwitch(
 }
 
 /**
- * Popup menu in the app style: a soft tonal card holding white rounded groups of rows with cookie icon badges.
- * Fill it with [ExpressiveMenuGroup] blocks.
+ * Popup menu in the app style: one clean white card with a soft shadow and hairline edge.
+ * Fill it with [ExpressiveMenuGroup] blocks, separated by [ExpressiveMenuDivider].
  */
 @Composable
 fun ExpressiveMenu(
@@ -552,36 +567,35 @@ fun ExpressiveMenu(
     minWidth: Dp = 260.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val shape = RoundedCornerShape(28.dp)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier.widthIn(min = minWidth, max = 320.dp),
+        modifier = modifier
+            .widthIn(min = minWidth, max = 320.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), shape),
         offset = DpOffset((-8).dp, 4.dp),
-        shape = RoundedCornerShape(32.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        shape = shape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
-        shadowElevation = 14.dp
+        shadowElevation = 12.dp
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             content = content
         )
     }
 }
 
-/** One white rounded block of menu rows. Put separate blocks for separate kinds of action. */
+/** A block of menu rows. Put separate blocks for separate kinds of action, with [ExpressiveMenuDivider] between. */
 @Composable
 fun ExpressiveMenuGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .padding(vertical = 4.dp),
+        modifier = modifier.fillMaxWidth(),
         content = content
     )
 }
@@ -614,7 +628,7 @@ fun ExpressiveMenuItem(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ShapeBadge(
@@ -701,7 +715,128 @@ fun ExpressiveMenuLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun ExpressiveMenuDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     )
+}
+
+
+/**
+ * Modal sheet in a plain dialog window. It has no drag handling, so it only closes through the X button,
+ * back, or (when [fullScreen] is false) a tap on the scrim. It sits below the status bar and above the keyboard.
+ */
+@Composable
+fun ExpressiveSheet(
+    onDismissRequest: () -> Unit,
+    containerColor: Color,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    fullScreen: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    LaunchedEffect(visibleState.currentState, visibleState.targetState) {
+        if (!visibleState.currentState && !visibleState.targetState) currentOnDismiss()
+    }
+    Dialog(
+        onDismissRequest = { visibleState.targetState = false },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.setDimAmount(0f)
+            window?.setWindowAnimations(-1)
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visibleState = visibleState,
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(200))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.4f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (!fullScreen) visibleState.targetState = false
+                        }
+                )
+            }
+            AnimatedVisibility(
+                visibleState = visibleState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it },
+                exit = slideOutVertically(tween(220, easing = FastOutLinearInEasing)) { it }
+            ) {
+                Surface(
+                    modifier = modifier
+                        .then(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                        .statusBarsPadding()
+                        .imePadding(),
+                    shape = shape,
+                    color = containerColor
+                ) {
+                    Column(
+                        modifier = if (fullScreen) Modifier.fillMaxSize() else Modifier,
+                        content = content
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Pill-shaped segmented filter. The selected segment is filled with the primary colour. */
+@Composable
+fun ExpressiveFilterTabs(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(scheme.surfaceContainerHigh)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        labels.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            val container by animateColorAsState(
+                if (selected) scheme.primary else Color.Transparent,
+                tween(180),
+                label = "tabContainer"
+            )
+            val textColor by animateColorAsState(
+                if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                tween(180),
+                label = "tabText"
+            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(container)
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = textColor,
+                    maxLines = 1
+                )
+            }
+        }
+    }
 }

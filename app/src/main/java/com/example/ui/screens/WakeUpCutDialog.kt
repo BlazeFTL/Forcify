@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.ExpressiveSheet
 import androidx.compose.material3.SheetValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -155,10 +156,6 @@ fun WakeUpCutDialog(
     onDismissDetectedEvent: (DetectedWakeUpEvent) -> Unit,
     onOpenAppSettings: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden }
-    )
     val isRoot = operatingMode == OperatingMode.ROOT
     val paths = app.wakeUpDetails.paths
     var filter by remember { mutableStateOf(PathFilter.ALL) }
@@ -185,15 +182,12 @@ fun WakeUpCutDialog(
     val startPaths = visiblePaths.filter { it.type.isComponent }
     val limitPaths = visiblePaths.filter { !it.type.isComponent }
 
-    ModalBottomSheet(
+    ExpressiveSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        modifier = Modifier.fillMaxSize()
+        fullScreen = true
     ) {
-        BackHandler(onBack = onDismiss)
         Column(
             modifier = Modifier
                 .padding(top = 12.dp)

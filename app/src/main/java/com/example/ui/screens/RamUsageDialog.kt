@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.ExpressiveSheet
 import androidx.compose.material3.SheetValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -97,10 +98,6 @@ fun RamUsageBottomSheet(
     onRefresh: () -> Unit,
     onStopApp: (String) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden }
-    )
     var searchQuery by remember { mutableStateOf("") }
     var showOptionsMenu by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
@@ -117,15 +114,12 @@ fun RamUsageBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = null,
         containerColor = Color.White,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        fullScreen = false
     ) {
-        BackHandler(onBack = onDismiss)
         Column(
             modifier = Modifier
                 .padding(top = 12.dp)

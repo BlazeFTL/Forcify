@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.ExpressiveSheet
 import androidx.compose.material3.SheetValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -83,10 +84,6 @@ fun WakeUpPathsManagerDialog(
     viewModel: PureStopViewModel,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden }
-    )
     val managedApps by viewModel.allManagedApps.collectAsState()
     val detectedWakeUpEvents by viewModel.detectedWakeUpEvents.collectAsState()
 
@@ -124,15 +121,12 @@ fun WakeUpPathsManagerDialog(
     val detectedAppsCount = detectedPkgsMap.size
     val totalAppsCount = managedApps.size
 
-    ModalBottomSheet(
+    ExpressiveSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = null,
         containerColor = Color.White,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        fullScreen = false
     ) {
-        BackHandler(onBack = onDismiss)
         Column(
             modifier = Modifier
                 .padding(top = 12.dp)

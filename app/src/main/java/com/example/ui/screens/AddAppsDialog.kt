@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.ExpressiveMenuDivider
+import com.example.ui.components.ExpressiveFilterTabs
+import com.example.ui.components.ExpressiveSheet
 import androidx.compose.material3.SheetValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
@@ -107,10 +110,6 @@ fun AddAppsDialog(
     onDismiss: () -> Unit,
     onConfirmAdd: (List<InstalledAppItem>) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden }
-    )
     var searchQuery by remember { mutableStateOf("") }
     var currentFilter by remember { mutableStateOf(AddAppFilter.ALL) }
     var showOptionsMenu by remember { mutableStateOf(false) }
@@ -180,15 +179,12 @@ fun AddAppsDialog(
         }
     }
 
-    ModalBottomSheet(
+    ExpressiveSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        modifier = Modifier.fillMaxSize()
+        fullScreen = true
     ) {
-        BackHandler(onBack = onDismiss)
         Column(
             modifier = Modifier
                 .padding(top = 12.dp)
@@ -260,21 +256,15 @@ fun AddAppsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                for (filter in AddAppFilter.values()) {
-                    FilterChip(
-                        selected = currentFilter == filter,
-                        onClick = { currentFilter = filter },
-                        label = { Text(filter.label) },
-                        shape = CircleShape,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    )
-                }
+                ExpressiveFilterTabs(
+                    labels = AddAppFilter.values().map { it.label },
+                    selectedIndex = currentFilter.ordinal,
+                    onSelect = { currentFilter = AddAppFilter.values()[it] }
+                )
                 Spacer(modifier = Modifier.weight(1f))
                 val allSelected = candidateApps.isNotEmpty() && candidateApps.all { selectedPackages.contains(it.packageName) }
                 TextButton(
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     onClick = {
                         selectedPackages = if (allSelected) emptySet() else candidateApps.map { it.packageName }.toSet()
                     }
@@ -572,6 +562,7 @@ private fun SortFilterMenu(
                 )
             }
         }
+        ExpressiveMenuDivider()
         ExpressiveMenuLabel("Filter")
         ExpressiveMenuGroup {
             ExpressiveMenuSwitchItem(
