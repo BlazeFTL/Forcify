@@ -37,10 +37,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,12 +60,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -216,7 +222,7 @@ fun rememberGroupedShape(
     outer: Dp = 26.dp,
     inner: Dp = 6.dp
 ): RoundedCornerShape {
-    val spec = spring<Dp>(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
+    val spec = spring<Dp>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
     val top by animateDpAsState(if (index == 0 || expanded) outer else inner, spec, label = "cornerTop")
     val bottom by animateDpAsState(if (index == count - 1 || expanded) outer else inner, spec, label = "cornerBottom")
     return RoundedCornerShape(
@@ -386,59 +392,127 @@ fun SectionHeader(
     }
 }
 
+/**
+ * Search field in the app style: white rounded card, cookie search badge, round clear button.
+ * The card tints and gets a blue ring while typing. [inputModifier] goes on the text input itself.
+ */
 @Composable
 fun ExpressiveSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier
 ) {
+    val scheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val borderColor by animateColorAsState(
-        if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        label = "searchBorder"
+    val ownRequester = remember { FocusRequester() }
+    val shape = RoundedCornerShape(28.dp)
+    val container by animateColorAsState(
+        if (focused) scheme.primaryContainer.copy(alpha = 0.4f) else scheme.surfaceContainerLowest,
+        label = "searchContainer"
     )
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
+    val ring by animateColorAsState(
+        if (focused) scheme.primary else scheme.outlineVariant.copy(alpha = 0.6f),
+        label = "searchRing"
+    )
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = CircleShape),
-        interactionSource = interaction,
-        textStyle = MaterialTheme.typography.bodyLarge,
-        placeholder = {
-            Text(
-                text = placeholder,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-        trailingIcon = if (value.isNotEmpty()) {
-            {
-                IconButton(onClick = { onValueChange("") }) {
-                    Icon(Icons.Default.Close, contentDescription = "Clear")
+            .clip(shape)
+            .background(container)
+            .border(width = if (focused) 2.dp else 1.dp, color = ring, shape = shape)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                try {
+                    ownRequester.requestFocus()
+                } catch (e: Exception) {
+                    // Field not attached yet
                 }
             }
-        } else null,
-        singleLine = true,
-        shape = CircleShape,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-            errorIndicatorColor = Color.Transparent,
-            cursorColor = MaterialTheme.colorScheme.primary,
-            focusedLeadingIconColor = MaterialTheme.colorScheme.primary,
-            unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ShapeBadge(
+            icon = Icons.Rounded.Search,
+            container = if (focused) scheme.primary else scheme.primaryContainer,
+            content = if (focused) scheme.onPrimary else scheme.onPrimaryContainer,
+            size = 40.dp,
+            kind = BadgeShape.COOKIE
         )
-    )
+        Spacer(modifier = Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 40.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = inputModifier
+                    .focusRequester(ownRequester)
+                    .fillMaxWidth(),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+                cursorBrush = SolidColor(scheme.primary),
+                interactionSource = interaction
+            )
+        }
+        AnimatedVisibility(visible = value.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(scheme.surfaceContainerHigh)
+                    .clickable { onValueChange("") },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear",
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Round tonal icon button. Replaces the plain outlined icon buttons in headers. */
+@Composable
+fun ExpressiveIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    content: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(container)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = content,
+            modifier = Modifier.size(22.dp)
+        )
+    }
 }
 
 /** Switch with a check mark in the thumb. */
@@ -467,33 +541,49 @@ fun ExpressiveSwitch(
 }
 
 /**
- * Popup menu in the app style: white rounded card, cookie icon badges, rounded rows.
- * Use with [ExpressiveMenuItem], [ExpressiveMenuSwitchItem], [ExpressiveMenuLabel] and [ExpressiveMenuDivider].
+ * Popup menu in the app style: a soft tonal card holding white rounded groups of rows with cookie icon badges.
+ * Fill it with [ExpressiveMenuGroup] blocks.
  */
 @Composable
 fun ExpressiveMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    minWidth: Dp = 250.dp,
+    minWidth: Dp = 260.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier.widthIn(min = minWidth, max = 320.dp),
-        offset = DpOffset(8.dp, 0.dp),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        offset = DpOffset((-8).dp, 4.dp),
+        shape = RoundedCornerShape(32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
-        shadowElevation = 12.dp
+        shadowElevation = 14.dp
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             content = content
         )
     }
+}
+
+/** One white rounded block of menu rows. Put separate blocks for separate kinds of action. */
+@Composable
+fun ExpressiveMenuGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(vertical = 4.dp),
+        content = content
+    )
 }
 
 @Composable
@@ -524,17 +614,17 @@ fun ExpressiveMenuItem(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ShapeBadge(
             icon = icon,
             container = badgeContainer.copy(alpha = alpha),
             content = badgeContent.copy(alpha = alpha),
-            size = 38.dp,
+            size = 40.dp,
             kind = BadgeShape.COOKIE
         )
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -566,16 +656,27 @@ fun ExpressiveMenuSwitchItem(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .clickable { onCheckedChange(!checked) }
-            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (icon != null) {
+            ShapeBadge(
+                icon = icon,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                content = MaterialTheme.colorScheme.onPrimaryContainer,
+                size = 40.dp,
+                kind = BadgeShape.COOKIE
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
@@ -593,7 +694,7 @@ fun ExpressiveMenuLabel(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp)
+        modifier = modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 0.dp)
     )
 }
 

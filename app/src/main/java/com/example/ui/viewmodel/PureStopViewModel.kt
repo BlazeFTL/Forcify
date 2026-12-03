@@ -291,6 +291,36 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
 
     private var liveMonitoringJob: Job? = null
 
+    // Fires the moment the user flips the accessibility switch, so the state is right before they return.
+    private val accessibilityObserver = object : android.database.ContentObserver(
+        android.os.Handler(android.os.Looper.getMainLooper())
+    ) {
+        override fun onChange(selfChange: Boolean) {
+            checkPermissions()
+        }
+    }.also { observer ->
+        try {
+            application.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+                false,
+                observer
+            )
+        } catch (e: Exception) {
+            // Observer is a bonus; resume checks still work
+        }
+    }
+
+    override fun onCleared() {
+        try {
+            getApplication<Application>().contentResolver.unregisterContentObserver(accessibilityObserver)
+        } catch (e: Exception) {
+        }
+        super.onCleared()
+    }
+
+    private fun isHeavySheetOpen(): Boolean =
+        _showAddAppsSheet.value || _showCutBootDialog.value || _showRamUsageDialog.value
+
     init {
         checkPermissions()
 
@@ -357,7 +387,8 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
         liveMonitoringJob = viewModelScope.launch(Dispatchers.Default) {
             while (isActive) {
                 delay(2500)
-                if (activeRefreshJob?.isActive != true) {
+                // Skip polling while a full-screen sheet is open: it only steals frames from scrolling
+                if (activeRefreshJob?.isActive != true && !isHeavySheetOpen()) {
                     refreshManagedAppsOnly(silent = true)
                 }
             }
@@ -778,16 +809,16 @@ class PureStopViewModel(application: Application) : AndroidViewModel(application
 
                 if (hasChanges || current.isEmpty()) {
                     _managedAppsFlow.value = resultList
+
+                    // Persist for instant frame 0 reload, only when something changed (not on every poll)
+                    preferences.batchSaveAppStates(statesToSave)
+                    preferences.savedManagedPackages = entities.map { it.packageName }.toSet()
+
+                    val pendingPkgs = resultList.filter { !it.isStoppedState && it.state != AppState.BACKGROUND_FREE }
+                        .map { it.packageName }.toSet()
+                    preferences.savedPendingPackages = pendingPkgs
                 }
-
-                // Batch persist state for instant frame 0 reload
-                preferences.batchSaveAppStates(statesToSave)
                 AppStateHub.publish(statesToSave.mapValues { AppStateHub.LiveState(it.value.first, it.value.second, it.value.third) })
-                preferences.savedManagedPackages = entities.map { it.packageName }.toSet()
-
-                val pendingPkgs = resultList.filter { !it.isStoppedState && it.state != AppState.BACKGROUND_FREE }
-                    .map { it.packageName }.toSet()
-                preferences.savedPendingPackages = pendingPkgs
 
                 _isInitialScanCompleted.value = true
             } catch (e: Exception) {

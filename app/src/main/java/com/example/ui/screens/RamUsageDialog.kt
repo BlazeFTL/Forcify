@@ -30,6 +30,10 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,8 +75,11 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AppRamUsageItem
 import com.example.model.SystemRamOverview
 import com.example.ui.components.AppIconImage
+import com.example.ui.components.ExpressiveIconButton
 import com.example.ui.components.ExpressiveMenu
+import com.example.ui.components.ExpressiveMenuGroup
 import com.example.ui.components.ExpressiveMenuSwitchItem
+import com.example.ui.components.ExpressiveSearchField
 import com.example.ui.theme.StateFree
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,13 +115,15 @@ fun RamUsageBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        sheetGesturesEnabled = false,
+        dragHandle = null,
         containerColor = Color.White,
         tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
             modifier = Modifier
+                .padding(top = 12.dp)
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
                 .navigationBarsPadding()
@@ -155,31 +164,38 @@ fun RamUsageBottomSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onRefresh) {
-                    if (isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(imageVector = Icons.Default.Refresh, contentDescription = "Refresh")
-                    }
-                }
+                ExpressiveIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh",
+                    onClick = onRefresh
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Box {
-                    IconButton(onClick = { showOptionsMenu = true }) {
-                        Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options")
-                    }
+                    ExpressiveIconButton(
+                        icon = Icons.Rounded.Tune,
+                        contentDescription = "Options",
+                        onClick = { showOptionsMenu = true }
+                    )
                     ExpressiveMenu(
                         expanded = showOptionsMenu,
                         onDismissRequest = { showOptionsMenu = false }
                     ) {
-                        ExpressiveMenuSwitchItem(
-                            title = "Hide system apps",
-                            checked = hideSystemApps,
-                            onCheckedChange = onToggleHideSystemApps
-                        )
+                        ExpressiveMenuGroup {
+                            ExpressiveMenuSwitchItem(
+                                title = "Hide system apps",
+                                checked = hideSystemApps,
+                                onCheckedChange = onToggleHideSystemApps,
+                                icon = Icons.Default.VisibilityOff
+                            )
+                        }
                     }
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
-                }
+                Spacer(modifier = Modifier.width(8.dp))
+                ExpressiveIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    onClick = onDismiss
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -279,45 +295,10 @@ fun RamUsageBottomSheet(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Search Filter: Clicking Search Anywhere opens keyboard!
-            OutlinedTextField(
+            ExpressiveSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .focusRequester(searchFocusRequester)
-                    .clickable {
-                        try {
-                            searchFocusRequester.requestFocus()
-                            keyboardController?.show()
-                        } catch (_: Exception) {
-                        }
-                    },
-                placeholder = { Text("Filter running apps...", fontSize = 13.sp) },
-                leadingIcon = {
-                    IconButton(onClick = {
-                        try {
-                            searchFocusRequester.requestFocus()
-                            keyboardController?.show()
-                        } catch (_: Exception) {
-                        }
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = Color(0xFFE2E8F0),
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White
-                )
+                placeholder = "Filter running apps"
             )
 
             Spacer(modifier = Modifier.height(6.dp))

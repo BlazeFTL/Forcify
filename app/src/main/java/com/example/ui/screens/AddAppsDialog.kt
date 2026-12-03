@@ -24,10 +24,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -60,8 +70,11 @@ import com.example.model.AppState
 import com.example.model.InstalledAppItem
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.AppStatusBadge
+import com.example.ui.components.ExpressiveIconButton
 import com.example.ui.components.ExpressiveLoader
 import com.example.ui.components.ExpressiveMenu
+import com.example.ui.components.ExpressiveMenuGroup
+import com.example.ui.components.ExpressiveMenuItem
 import com.example.ui.components.ExpressiveMenuLabel
 import com.example.ui.components.ExpressiveMenuSwitchItem
 import com.example.ui.components.ExpressiveSearchField
@@ -165,12 +178,15 @@ fun AddAppsDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetGesturesEnabled = false,
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         Column(
             modifier = Modifier
+                .padding(top = 12.dp)
                 .fillMaxSize()
                 .navigationBarsPadding()
         ) {
@@ -178,7 +194,7 @@ fun AddAppsDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                    .padding(start = 24.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -194,15 +210,16 @@ fun AddAppsDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Box {
-                        IconButton(onClick = { showOptionsMenu = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Sort and filter",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        ExpressiveIconButton(
+                            icon = Icons.Rounded.Tune,
+                            contentDescription = "Sort and filter",
+                            onClick = { showOptionsMenu = true }
+                        )
                         SortFilterMenu(
                             expanded = showOptionsMenu,
                             onDismiss = { showOptionsMenu = false },
@@ -215,9 +232,11 @@ fun AddAppsDialog(
                             onToggleHideSystemApps = onToggleHideSystemApps
                         )
                     }
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
-                    }
+                    ExpressiveIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss
+                    )
                 }
             }
 
@@ -513,7 +532,16 @@ private fun AddAppRow(
     }
 }
 
-/** Sort and filter menu. Selected options sit in a tonal pill, so the choice reads at a glance. */
+private fun sortIcon(option: AppSortOption): ImageVector = when (option) {
+    AppSortOption.NAME_ASC -> Icons.Default.SortByAlpha
+    AppSortOption.NAME_DESC -> Icons.AutoMirrored.Filled.Sort
+    AppSortOption.INSTALL_TIME_DESC -> Icons.Default.Schedule
+    AppSortOption.INSTALL_TIME_ASC -> Icons.Default.History
+    AppSortOption.SIZE_DESC -> Icons.Default.Storage
+    AppSortOption.SIZE_ASC -> Icons.Default.SdStorage
+}
+
+/** Sort and filter menu. The chosen sort is the one with the filled badge and check mark. */
 @Composable
 private fun SortFilterMenu(
     expanded: Boolean,
@@ -526,44 +554,28 @@ private fun SortFilterMenu(
     ExpressiveMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        minWidth = 260.dp
+        minWidth = 280.dp
     ) {
         ExpressiveMenuLabel("Sort by")
-        for (option in AppSortOption.values()) {
-            val isSelected = option == sortOption
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .clickable { onSelectSortOption(option) }
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                    if (isSelected) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = option.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        ExpressiveMenuGroup {
+            for (option in AppSortOption.values()) {
+                ExpressiveMenuItem(
+                    icon = sortIcon(option),
+                    title = option.label,
+                    checked = option == sortOption,
+                    onClick = { onSelectSortOption(option) }
                 )
             }
         }
         ExpressiveMenuLabel("Filter")
-        ExpressiveMenuSwitchItem(
-            title = "Hide system apps",
-            checked = hideSystemApps,
-            onCheckedChange = onToggleHideSystemApps
-        )
-        Spacer(modifier = Modifier.height(4.dp))
+        ExpressiveMenuGroup {
+            ExpressiveMenuSwitchItem(
+                title = "Hide system apps",
+                checked = hideSystemApps,
+                onCheckedChange = onToggleHideSystemApps,
+                icon = Icons.Default.VisibilityOff
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
     }
 }

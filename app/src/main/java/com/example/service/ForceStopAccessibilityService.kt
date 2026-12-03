@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -202,13 +203,23 @@ class ForceStopAccessibilityService : AccessibilityService() {
          */
         fun isEnabled(context: Context): Boolean {
             if (instance != null) return true
-            return try {
-                val expected = ComponentName(context, ForceStopAccessibilityService::class.java)
+            val expected = ComponentName(context, ForceStopAccessibilityService::class.java)
+            val inSettings = try {
                 val enabled = Settings.Secure.getString(
                     context.contentResolver,
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-                ) ?: return false
-                enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
+                )
+                enabled != null && enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
+            } catch (e: Exception) {
+                false
+            }
+            if (inSettings) return true
+            return try {
+                val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)?.any { info ->
+                    val si = info.resolveInfo?.serviceInfo
+                    si != null && si.packageName == expected.packageName && si.name == expected.className
+                } == true
             } catch (e: Exception) {
                 false
             }

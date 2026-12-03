@@ -427,7 +427,10 @@ private fun Step2Permissions(
         // Accessibility Service for Non-Root
         PermissionCard(
             title = "Accessibility Service",
-            description = "Enables ForCify to automatically click 'Force Stop' and 'OK' in App Info settings.",
+            description = "Enables ForCify to automatically click 'Force Stop' and 'OK' in App Info settings." +
+                if (!isAccessibilityEnabled && android.os.Build.VERSION.SDK_INT >= 33) {
+                    "\nIf the switch is greyed out: App info > menu > Allow restricted settings."
+                } else "",
             icon = Icons.Default.AccessibilityNew,
             isGranted = isAccessibilityEnabled,
             statusText = if (isAccessibilityEnabled) "Service Enabled" else "Service Disabled",

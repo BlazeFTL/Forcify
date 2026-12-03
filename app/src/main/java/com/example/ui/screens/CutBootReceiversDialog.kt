@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.OperatingMode
 import com.example.detector.BootReceiverItem
 import com.example.ui.components.AppIconImage
+import com.example.ui.components.ExpressiveIconButton
 import com.example.ui.components.ExpressiveLoader
 import com.example.ui.components.ExpressiveSearchField
 import com.example.ui.components.ExpressiveSwitch
@@ -115,12 +117,15 @@ fun CutBootReceiversDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetGesturesEnabled = false,
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         Column(
             modifier = Modifier
+                .padding(top = 12.dp)
                 .fillMaxSize()
                 .navigationBarsPadding()
         ) {
@@ -143,9 +148,7 @@ fun CutBootReceiversDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close")
-                }
+                ExpressiveIconButton(icon = Icons.Rounded.Close, contentDescription = "Close", onClick = onDismiss)
             }
 
             if (!isRoot) {

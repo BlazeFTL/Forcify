@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Work
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +83,7 @@ import com.example.model.WakeUpRiskLevel
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.AppStatusBadge
 import com.example.ui.components.BadgeShape
+import com.example.ui.components.ExpressiveIconButton
 import com.example.ui.components.ExpressiveLoader
 import com.example.ui.components.ExpressiveProgress
 import com.example.ui.components.ExpressiveSwitch
@@ -181,12 +183,15 @@ fun WakeUpCutDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetGesturesEnabled = false,
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         Column(
             modifier = Modifier
+                .padding(top = 12.dp)
                 .fillMaxSize()
                 .navigationBarsPadding()
         ) {
@@ -228,9 +233,7 @@ fun WakeUpCutDialog(
                             Spacer(modifier = Modifier.height(6.dp))
                             AppStatusBadge(state = app.state)
                         }
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
-                        }
+                        ExpressiveIconButton(icon = Icons.Rounded.Close, contentDescription = "Close", onClick = onDismiss)
                     }
                 }
 

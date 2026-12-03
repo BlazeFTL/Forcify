@@ -59,6 +59,9 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -105,9 +108,11 @@ import com.example.model.BatchFreezeProgress
 import com.example.model.InstalledAppItem
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.BadgeShape
+import com.example.ui.components.ExpressiveIconButton
 import com.example.ui.components.ExpressiveLoader
 import com.example.ui.components.ExpressiveMenu
 import com.example.ui.components.ExpressiveMenuDivider
+import com.example.ui.components.ExpressiveMenuGroup
 import com.example.ui.components.ExpressiveMenuItem
 import com.example.ui.components.ExpressiveProgress
 import com.example.ui.components.ExpressiveSearchField
@@ -284,17 +289,21 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
                             }
                         },
                         actions = {
-                            IconButton(
+                            ExpressiveIconButton(
+                                icon = Icons.Rounded.Search,
+                                contentDescription = "Search apps",
                                 onClick = {
                                     isSearchExpanded = !isSearchExpanded
                                     if (!isSearchExpanded) {
                                         viewModel.setSearchQuery("")
                                         keyboardController?.hide()
                                     }
-                                }
-                            ) {
-                                Icon(imageVector = Icons.Default.Search, contentDescription = "Search apps")
-                            }
+                                },
+                                container = if (isSearchExpanded) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                content = if (isSearchExpanded) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
 
                             val cookie = badgeShape(BadgeShape.COOKIE)
                             Box(
@@ -315,30 +324,35 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
                                 )
                             }
 
-                            Box {
-                                IconButton(onClick = { showMenu = true }) {
-                                    Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options")
-                                }
+                            Box(modifier = Modifier.padding(end = 8.dp)) {
+                                ExpressiveIconButton(
+                                    icon = Icons.Rounded.MoreVert,
+                                    contentDescription = "Options",
+                                    onClick = { showMenu = true }
+                                )
                                 ExpressiveMenu(
                                     expanded = showMenu,
                                     onDismissRequest = { showMenu = false }
                                 ) {
-                                    MenuRow(Icons.Default.Refresh, "Refresh status") {
-                                        showMenu = false
-                                        viewModel.refreshApps()
+                                    ExpressiveMenuGroup {
+                                        MenuRow(Icons.Default.Refresh, "Refresh status", "Scan all apps again") {
+                                            showMenu = false
+                                            viewModel.refreshApps()
+                                        }
+                                        MenuRow(Icons.Default.PowerOff, "Cut boot receivers", "Stop apps starting at boot") {
+                                            showMenu = false
+                                            viewModel.openCutBootDialog()
+                                        }
+                                        MenuRow(Icons.Default.Memory, "RAM usage", "See which apps use memory") {
+                                            showMenu = false
+                                            viewModel.openRamUsageDialog()
+                                        }
                                     }
-                                    MenuRow(Icons.Default.PowerOff, "Cut boot receivers") {
-                                        showMenu = false
-                                        viewModel.openCutBootDialog()
-                                    }
-                                    MenuRow(Icons.Default.Memory, "RAM usage") {
-                                        showMenu = false
-                                        viewModel.openRamUsageDialog()
-                                    }
-                                    ExpressiveMenuDivider()
-                                    MenuRow(Icons.Default.Settings, "Settings") {
-                                        showMenu = false
-                                        showSettings = true
+                                    ExpressiveMenuGroup {
+                                        MenuRow(Icons.Default.Settings, "Settings", "Hibernation, mode and lists") {
+                                            showMenu = false
+                                            showSettings = true
+                                        }
                                     }
                                 }
                             }
@@ -380,9 +394,8 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
                         value = searchQuery,
                         onValueChange = { viewModel.setSearchQuery(it) },
                         placeholder = "Filter apps",
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                            .focusRequester(searchFocusRequester)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        inputModifier = Modifier.focusRequester(searchFocusRequester)
                     )
                 }
 
@@ -744,7 +757,7 @@ private fun SelectionTopBar(
         actions = {
             IconButton(onClick = onSelectAll) {
                 Icon(
-                    imageVector = Icons.Default.SelectAll,
+                    imageVector = Icons.Rounded.SelectAll,
                     contentDescription = if (allSelected) "Deselect all" else "Select all"
                 )
             }
@@ -753,7 +766,7 @@ private fun SelectionTopBar(
             }
             Box {
                 IconButton(onClick = { onMenuExpandedChange(true) }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Options")
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "Options")
                 }
                 ExpressiveMenu(
                     expanded = menuExpanded,
@@ -764,6 +777,7 @@ private fun SelectionTopBar(
                     val ignoreAllOn = selectedApps.isNotEmpty() && selectedApps.all { it.ignoreWorkingState }
                     val restrictAllOn = selectedApps.isNotEmpty() && selectedApps.all { it.isRestrictedForeground }
 
+                    ExpressiveMenuGroup {
                     if (single != null) {
                         MenuRow(Icons.Default.PlayArrow, "Run", "Open app in foreground") {
                             onMenuExpandedChange(false)
@@ -785,7 +799,8 @@ private fun SelectionTopBar(
                         onMenuExpandedChange(false)
                         viewModel.setWakeUpMonitoringBatch(pkgs, !monitorAllOn)
                     }
-                    ExpressiveMenuDivider()
+                    }
+                    ExpressiveMenuGroup {
                     MenuRow(
                         icon = Icons.Default.HourglassTop,
                         title = "Ignore working state",
@@ -804,11 +819,13 @@ private fun SelectionTopBar(
                         onMenuExpandedChange(false)
                         viewModel.setRestrictForegroundBatch(pkgs, !restrictAllOn)
                     }
-                    ExpressiveMenuDivider()
+                    }
+                    ExpressiveMenuGroup {
                     MenuRow(Icons.Default.Delete, "Remove from ForCify", destructive = true) {
                         onMenuExpandedChange(false)
                         viewModel.removeAppsFromFreezeList(pkgs)
                         onDone()
+                    }
                     }
                 }
             }
