@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.material3.SheetValue
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,7 +97,10 @@ fun RamUsageBottomSheet(
     onRefresh: () -> Unit,
     onStopApp: (String) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden }
+    )
     var searchQuery by remember { mutableStateOf("") }
     var showOptionsMenu by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
@@ -115,12 +120,12 @@ fun RamUsageBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        sheetGesturesEnabled = false,
         dragHandle = null,
         containerColor = Color.White,
         tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
+        BackHandler(onBack = onDismiss)
         Column(
             modifier = Modifier
                 .padding(top = 12.dp)

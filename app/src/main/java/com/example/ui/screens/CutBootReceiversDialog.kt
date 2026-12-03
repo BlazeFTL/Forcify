@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.material3.SheetValue
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -88,7 +90,10 @@ fun CutBootReceiversDialog(
     val mode by viewModel.operatingMode.collectAsState()
     val isRoot = mode == OperatingMode.ROOT
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden }
+    )
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(BootFilter.ALL) }
     var confirmCut by remember { mutableStateOf<BootReceiverItem?>(null) }
@@ -117,12 +122,12 @@ fun CutBootReceiversDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        sheetGesturesEnabled = false,
         dragHandle = null,
         containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        BackHandler(onBack = onDismiss)
         Column(
             modifier = Modifier
                 .padding(top = 12.dp)
