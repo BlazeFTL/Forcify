@@ -9,12 +9,15 @@ import android.os.Looper
 import android.widget.Toast
 import com.example.data.OperatingMode
 import com.example.data.PureStopPreferences
+import com.example.detector.BackgroundWakeUpDetector
+import com.example.detector.WakeUpIds
 import com.example.engine.RootExecutor
 import com.example.model.WakeUpPathType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+/** Handles the "Cut this path" button of the wake-up notification. */
 class WakeUpCutReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -24,51 +27,46 @@ class WakeUpCutReceiver : BroadcastReceiver() {
         val component = intent.getStringExtra(EXTRA_COMPONENT) ?: return
         val eventId = intent.getStringExtra(EXTRA_EVENT_ID) ?: ""
         val appName = intent.getStringExtra(EXTRA_APP_NAME) ?: pkg
-        val pathTypeStr = intent.getStringExtra(EXTRA_PATH_TYPE) ?: WakeUpPathType.SERVICE_BACKGROUND.name
+        val hostingType = intent.getStringExtra(EXTRA_HOSTING_TYPE).orEmpty()
+        val pathType = try {
+            WakeUpPathType.valueOf(intent.getStringExtra(EXTRA_PATH_TYPE) ?: "")
+        } catch (e: Exception) {
+            WakeUpPathType.SERVICE_BACKGROUND
+        }
 
-        val preferences = PureStopPreferences(context)
+        val appContext = context.applicationContext
+        val preferences = PureStopPreferences(appContext)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        val notificationId = 5000 + (pkg.hashCode() and 0x7FFF)
-        nm?.cancel(notificationId)
+        nm?.cancel(5000 + (pkg.hashCode() and 0x7FFF))
 
+        val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            val isRoot = preferences.mode == OperatingMode.ROOT
+            try {
+                val simpleComp = component.substringAfterLast('.')
+                if (preferences.mode != OperatingMode.ROOT) {
+                    toast(appContext, "Root is needed to cut $simpleComp")
+                    return@launch
+                }
 
-            val simpleComp = component.substringAfterLast('.')
-            val formattedComp = if (component.contains("/")) component else "$pkg/$component"
+                val kind = if (hostingType.isNotBlank()) WakeUpIds.kindOfHosting(hostingType) else WakeUpIds.kindFor(pathType)
+                val shellComponent = WakeUpIds.shellComponent(pkg, component)
+                RootExecutor.setComponentEnabled(shellComponent, enabled = false)
 
-            val pathType = try {
-                WakeUpPathType.valueOf(pathTypeStr)
-            } catch (e: Exception) {
-                WakeUpPathType.SERVICE_BACKGROUND
-            }
+                preferences.togglePathCut(pkg, WakeUpIds.idFor(pkg, kind, component), true)
+                preferences.markDetectedWakeUpEventCut(eventId)
+                BackgroundWakeUpDetector.reload(preferences)
 
-            val pathId = when (pathType) {
-                WakeUpPathType.PROVIDER_DOCUMENTS, WakeUpPathType.PROVIDER_CONTENT -> "$pkg:provider:$component"
-                WakeUpPathType.SERVICE_SYNC_ADAPTER, WakeUpPathType.SERVICE_BACKGROUND, WakeUpPathType.SERVICE_FOREGROUND, WakeUpPathType.SERVICE_JOB -> "$pkg:service:$component"
-                WakeUpPathType.RECEIVER_BOOT, WakeUpPathType.RECEIVER_CONNECTIVITY, WakeUpPathType.RECEIVER_POWER, WakeUpPathType.RECEIVER_CUSTOM -> "$pkg:receiver:$component"
-                else -> "$pkg:comp:$component"
-            }
-
-            // Save cut state in preferences
-            preferences.togglePathCut(pkg, pathId, true)
-            preferences.markDetectedWakeUpEventCut(eventId)
-
-            if (isRoot) {
-                // Permanently disable component via pm disable & force stop app
-                RootExecutor.executeCommand("pm disable $formattedComp")
                 RootExecutor.executeCommand("am force-stop $pkg")
-            } else {
-                RootExecutor.executeCommand("am force-stop $pkg")
+                toast(appContext, "Cut $simpleComp and stopped $appName")
+            } finally {
+                pending.finish()
             }
+        }
+    }
 
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(
-                    context,
-                    "✓ Cut $simpleComp and force stopped $appName",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
+    private fun toast(context: Context, text: String) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -79,5 +77,6 @@ class WakeUpCutReceiver : BroadcastReceiver() {
         const val EXTRA_EVENT_ID = "extra_event_id"
         const val EXTRA_APP_NAME = "extra_app_name"
         const val EXTRA_PATH_TYPE = "extra_path_type"
+        const val EXTRA_HOSTING_TYPE = "extra_hosting_type"
     }
 }

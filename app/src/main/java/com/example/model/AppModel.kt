@@ -12,30 +12,41 @@ enum class AppState(val label: String, val description: String) {
 }
 
 enum class WakeUpRiskLevel(val label: String, val badge: String) {
-    SAFE("Safe to Cut", "Zero Breakage"),
-    MODERATE("Caution", "May Stop Sync/Docs"),
-    RISKY("High Risk", "May Break Push/Calls")
+    SAFE("Safe to cut", "No visible impact"),
+    MODERATE("Caution", "Some features may stop"),
+    RISKY("High risk", "May break notifications or system features")
 }
 
 enum class WakeUpPathType(val category: String, val defaultRisk: WakeUpRiskLevel) {
-    PROVIDER_DOCUMENTS("Provider", WakeUpRiskLevel.MODERATE),
-    PROVIDER_CONTENT("Provider", WakeUpRiskLevel.MODERATE),
-    SERVICE_SYNC_ADAPTER("SyncAdapter", WakeUpRiskLevel.MODERATE),
+    PROVIDER_DOCUMENTS("Files provider", WakeUpRiskLevel.MODERATE),
+    PROVIDER_CONTENT("Content provider", WakeUpRiskLevel.MODERATE),
+    SERVICE_SYNC_ADAPTER("Account sync", WakeUpRiskLevel.MODERATE),
     SERVICE_BACKGROUND("Service", WakeUpRiskLevel.MODERATE),
     SERVICE_FOREGROUND("Service", WakeUpRiskLevel.RISKY),
-    SERVICE_JOB("JobScheduler", WakeUpRiskLevel.SAFE),
-    RECEIVER_BOOT("Boot Receiver", WakeUpRiskLevel.SAFE),
-    RECEIVER_CONNECTIVITY("Network Trigger", WakeUpRiskLevel.SAFE),
-    RECEIVER_POWER("Power Trigger", WakeUpRiskLevel.SAFE),
-    RECEIVER_USER_PRESENT("Screen Unlock", WakeUpRiskLevel.SAFE),
-    RECEIVER_TRACKER("Tracker / Telemetry", WakeUpRiskLevel.SAFE),
-    RECEIVER_PUSH("Push Notification", WakeUpRiskLevel.RISKY),
-    RECEIVER_PACKAGE("Package Update", WakeUpRiskLevel.SAFE),
-    RECEIVER_CUSTOM("Broadcast Receiver", WakeUpRiskLevel.SAFE),
-    OP_WAKE_LOCK("Permission", WakeUpRiskLevel.SAFE),
-    OP_SCHEDULED_ALARM("Alarm", WakeUpRiskLevel.SAFE),
-    OP_RUN_IN_BACKGROUND("Permission", WakeUpRiskLevel.SAFE),
-    BATTERY_OPTIMIZATION("Exemption", WakeUpRiskLevel.SAFE)
+    SERVICE_PUSH("Push service", WakeUpRiskLevel.RISKY),
+    SERVICE_SYSTEM_FEATURE("System feature", WakeUpRiskLevel.RISKY),
+    SERVICE_JOB("Scheduled jobs", WakeUpRiskLevel.MODERATE),
+    RECEIVER_BOOT("Phone restart", WakeUpRiskLevel.SAFE),
+    RECEIVER_CONNECTIVITY("Network change", WakeUpRiskLevel.SAFE),
+    RECEIVER_POWER("Charger / battery", WakeUpRiskLevel.SAFE),
+    RECEIVER_USER_PRESENT("Screen unlock", WakeUpRiskLevel.SAFE),
+    RECEIVER_TRACKER("Analytics", WakeUpRiskLevel.SAFE),
+    RECEIVER_PUSH("Push", WakeUpRiskLevel.RISKY),
+    RECEIVER_PACKAGE("App updates", WakeUpRiskLevel.SAFE),
+    RECEIVER_TIME("Clock / locale", WakeUpRiskLevel.SAFE),
+    RECEIVER_FEATURE("Feature receiver", WakeUpRiskLevel.MODERATE),
+    RECEIVER_CUSTOM("Broadcast", WakeUpRiskLevel.MODERATE),
+    OP_WAKE_LOCK("Permission", WakeUpRiskLevel.MODERATE),
+    OP_SCHEDULED_ALARM("Alarm", WakeUpRiskLevel.MODERATE),
+    OP_RUN_IN_BACKGROUND("Background limit", WakeUpRiskLevel.MODERATE),
+    BATTERY_OPTIMIZATION("Exemption", WakeUpRiskLevel.MODERATE);
+
+    /** True for paths that are cut through a real Android component (pm disable). */
+    val isComponent: Boolean
+        get() = when (this) {
+            OP_WAKE_LOCK, OP_SCHEDULED_ALARM, OP_RUN_IN_BACKGROUND, BATTERY_OPTIMIZATION -> false
+            else -> true
+        }
 }
 
 data class WakeUpPath(
@@ -47,10 +58,20 @@ data class WakeUpPath(
     val reason: String,
     val riskLevel: WakeUpRiskLevel = WakeUpRiskLevel.SAFE,
     val riskExplanation: String = "",
+    /** Can be started by a system event or another app (boot, network, push, jobs, providers). */
     val isPrimaryCulprit: Boolean = false,
+    /** Seen starting the app while monitoring was on. Real evidence, not a guess. */
     val isActiveVector: Boolean = false,
     val wakeupCount: Int = 0,
-    val isCut: Boolean = false
+    val isCut: Boolean = false,
+    /** Human readable system events that start this component, e.g. "Phone restart". */
+    val triggers: List<String> = emptyList(),
+    /** Provides a system feature (keyboard, accessibility, VPN...). Never part of bulk cuts. */
+    val isCritical: Boolean = false,
+    /** False when the current mode cannot cut this path (non-root). */
+    val isCuttable: Boolean = true,
+    val caughtCount: Int = 0,
+    val caughtDetail: String = ""
 ) {
     val name: String get() = title
     val description: String get() = reason
@@ -69,7 +90,10 @@ data class DetectedWakeUpEvent(
     val triggerContext: String,
     val rawReason: String = "",
     val timestamp: Long = System.currentTimeMillis(),
-    val isCut: Boolean = false
+    val isCut: Boolean = false,
+    val count: Int = 1,
+    /** Short system trigger label such as "Charger plugged in". Empty when none was seen. */
+    val triggerLabel: String = ""
 ) {
     val formattedTime: String
         get() {
@@ -94,6 +118,7 @@ data class WakeUpDetails(
     val moderatePathsCount: Int get() = paths.count { it.riskLevel == WakeUpRiskLevel.MODERATE }
     val riskyPathsCount: Int get() = paths.count { it.riskLevel == WakeUpRiskLevel.RISKY }
     val primaryCulpritsCount: Int get() = paths.count { it.isPrimaryCulprit || it.isActiveVector }
+    val caughtPathsCount: Int get() = paths.count { it.isActiveVector }
     val hasWakeLockPermission: Boolean get() = paths.any { it.type == WakeUpPathType.OP_WAKE_LOCK }
     val ignoresBatteryOptimizations: Boolean get() = paths.any { it.type == WakeUpPathType.BATTERY_OPTIMIZATION }
     val triggers: List<WakeUpPath> get() = paths

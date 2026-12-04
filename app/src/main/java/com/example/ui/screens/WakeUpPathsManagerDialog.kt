@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.ExpressiveSheet
+import androidx.compose.material3.SheetValue
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.InstalledAppItem
 import com.example.ui.components.AppIconImage
+import com.example.ui.components.ExpressiveIconButton
+import com.example.ui.components.ExpressiveSearchField
 import com.example.ui.viewmodel.PureStopViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,7 +84,6 @@ fun WakeUpPathsManagerDialog(
     viewModel: PureStopViewModel,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val managedApps by viewModel.allManagedApps.collectAsState()
     val detectedWakeUpEvents by viewModel.detectedWakeUpEvents.collectAsState()
 
@@ -116,18 +121,15 @@ fun WakeUpPathsManagerDialog(
     val detectedAppsCount = detectedPkgsMap.size
     val totalAppsCount = managedApps.size
 
-    ModalBottomSheet(
+    ExpressiveSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle()
-        },
         containerColor = Color.White,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        fullScreen = false
     ) {
         Column(
             modifier = Modifier
+                .padding(top = 12.dp)
                 .fillMaxWidth()
                 .navigationBarsPadding()
         ) {
@@ -169,9 +171,7 @@ fun WakeUpPathsManagerDialog(
                     )
                 }
 
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close Dialog")
-                }
+                ExpressiveIconButton(icon = Icons.Rounded.Close, contentDescription = "Close Dialog", onClick = onDismiss)
             }
 
             // Explanatory Banner
@@ -211,31 +211,10 @@ fun WakeUpPathsManagerDialog(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                OutlinedTextField(
+                ExpressiveSearchField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search apps...", fontSize = 13.sp) },
-                    leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = "Search", modifier = Modifier.size(18.dp))
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = Color.Transparent
-                    )
+                    placeholder = "Search apps"
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

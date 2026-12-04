@@ -2,6 +2,16 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,83 +33,73 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerOff
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.OperatingMode
@@ -107,14 +107,29 @@ import com.example.model.AppState
 import com.example.model.BatchFreezeProgress
 import com.example.model.InstalledAppItem
 import com.example.ui.components.AppIconImage
+import com.example.ui.components.BadgeShape
+import com.example.ui.components.ExpressiveIconButton
+import com.example.ui.components.ExpressiveLoader
+import com.example.ui.components.ExpressiveMenu
+import com.example.ui.components.ExpressiveMenuDivider
+import com.example.ui.components.ExpressiveMenuGroup
+import com.example.ui.components.ExpressiveMenuItem
+import com.example.ui.components.ExpressiveProgress
+import com.example.ui.components.ExpressiveSearchField
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.TonalPill
+import com.example.ui.components.ZzGlyph
+import com.example.ui.components.badgeShape
+import com.example.ui.components.rememberGroupedShape
+import com.example.ui.components.stateColors
 import com.example.ui.theme.StateEvading
-import com.example.ui.theme.StateForeground
 import com.example.ui.theme.StateFree
 import com.example.ui.theme.StateFreeBg
 import com.example.ui.theme.StateWorking
+import com.example.ui.theme.StateWorkingBg
 import com.example.ui.viewmodel.PureStopViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DashboardScreen(viewModel: PureStopViewModel) {
     val operatingMode by viewModel.operatingMode.collectAsState()
@@ -133,6 +148,7 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
     val hideSystemAppsInAddList by viewModel.hideSystemAppsInAddList.collectAsState()
     val addAppSortOption by viewModel.addAppSortOption.collectAsState()
     val selectedAppForWakeup by viewModel.selectedAppForWakeup.collectAsState()
+    val pathsLoading by viewModel.pathsLoading.collectAsState()
     val batchProgress by viewModel.batchProgress.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
     val showWakeUpManagerDialog by viewModel.showWakeUpManagerDialog.collectAsState()
@@ -144,19 +160,20 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
     val hibernatedPackageNames by viewModel.hibernatedPackageNames.collectAsState()
     val showExportDialog by viewModel.showExportDialog.collectAsState()
     val showImportDialog by viewModel.showImportDialog.collectAsState()
+    val detectedWakeUpEvents by viewModel.detectedWakeUpEvents.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showMenu by remember { mutableStateOf(false) }
+    var showSelectionMenu by remember { mutableStateOf(false) }
     var showModeDialog by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var isSearchExpanded by remember { mutableStateOf(false) }
     var isHibernatedSectionExpanded by remember { mutableStateOf(true) }
 
-    val detectedWakeUpEvents by viewModel.detectedWakeUpEvents.collectAsState()
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
     // requestFocus throws when the field is not attached yet (it sits inside AnimatedVisibility).
-    // Calling it straight from the click handler was the search crash.
     fun focusSearchSafely() {
         try {
             searchFocusRequester.requestFocus()
@@ -173,13 +190,17 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
         }
     }
 
-    // Multi-select for batch stopping requested by user
-    var selectedPackagesForBatchStop by remember { mutableStateOf(setOf<String>()) }
-    val isMultiSelectMode = selectedPackagesForBatchStop.isNotEmpty()
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    val isMultiSelectMode = selected.isNotEmpty()
 
-    BackHandler(enabled = isMultiSelectMode) {
-        selectedPackagesForBatchStop = emptySet()
+    // Drop selections of apps that disappeared from the list
+    LaunchedEffect(allManagedApps) {
+        val known = allManagedApps.map { it.packageName }.toSet()
+        if (selected.any { !known.contains(it) }) selected = selected.intersect(known)
     }
+
+    BackHandler(enabled = isMultiSelectMode) { selected = emptySet() }
+    BackHandler(enabled = showSettings && !isMultiSelectMode) { showSettings = false }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
@@ -188,823 +209,376 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
         }
     }
 
-    // Filtered lists for each category
-    val filteredNotHibernating = remember(notHibernatingApps, searchQuery) {
-        if (searchQuery.isBlank()) notHibernatingApps else {
-            notHibernatingApps.filter {
-                it.appName.contains(searchQuery, ignoreCase = true) ||
-                it.packageName.contains(searchQuery, ignoreCase = true)
-            }
-        }
-    }
+    fun matches(app: InstalledAppItem): Boolean =
+        searchQuery.isBlank() ||
+            app.appName.contains(searchQuery, ignoreCase = true) ||
+            app.packageName.contains(searchQuery, ignoreCase = true)
 
-    val filteredWillHibernateSoon = remember(willHibernateSoonApps, searchQuery) {
-        if (searchQuery.isBlank()) willHibernateSoonApps else {
-            willHibernateSoonApps.filter {
-                it.appName.contains(searchQuery, ignoreCase = true) ||
-                it.packageName.contains(searchQuery, ignoreCase = true)
-            }
-        }
-    }
-
-    val filteredHibernated = remember(hibernatedApps, searchQuery) {
-        if (searchQuery.isBlank()) hibernatedApps else {
-            hibernatedApps.filter {
-                it.appName.contains(searchQuery, ignoreCase = true) ||
-                it.packageName.contains(searchQuery, ignoreCase = true)
-            }
-        }
-    }
+    val filteredNotHibernating = remember(notHibernatingApps, searchQuery) { notHibernatingApps.filter { matches(it) } }
+    val filteredWillHibernateSoon = remember(willHibernateSoonApps, searchQuery) { willHibernateSoonApps.filter { matches(it) } }
+    val filteredHibernated = remember(hibernatedApps, searchQuery) { hibernatedApps.filter { matches(it) } }
 
     val stoppableCount = remember(pendingApps) {
-        pendingApps.count {
-            it.state != AppState.WORKING_STATE || it.ignoreWorkingState
-        }
+        pendingApps.count { it.state != AppState.WORKING_STATE || it.ignoreWorkingState }
     }
-
     val protectedWorkingCount = remember(pendingApps) {
-        pendingApps.count {
-            it.state == AppState.WORKING_STATE && !it.ignoreWorkingState
-        }
+        pendingApps.count { it.state == AppState.WORKING_STATE && !it.ignoreWorkingState }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            if (isMultiSelectMode) {
-                // Contextual Selection TopBar
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = { selectedPackagesForBatchStop = emptySet() }) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Cancel Selection")
-                        }
-                    },
-                    title = {
-                        Text(
-                            text = "${selectedPackagesForBatchStop.size} Selected",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    actions = {
-                        val selectable = if (searchQuery.isBlank()) pendingApps else (filteredNotHibernating + filteredWillHibernateSoon)
-                        val allSelected = selectable.isNotEmpty() &&
-                            selectable.all { selectedPackagesForBatchStop.contains(it.packageName) }
-                        TextButton(
-                            onClick = {
-                                selectedPackagesForBatchStop = if (allSelected) {
-                                    emptySet()
-                                } else {
-                                    selectable.map { it.packageName }.toSet()
-                                }
-                            }
-                        ) {
-                            Text(
-                                text = if (allSelected) "Deselect All" else "Select All",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                )
-            } else {
-                CenterAlignedTopAppBar(
-                    navigationIcon = {
-                        // Mode Indicator Pill (Root / Non-Root) on the left side
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 12.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (operatingMode == OperatingMode.ROOT)
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                    else
-                                        StateFree.copy(alpha = 0.15f)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (operatingMode == OperatingMode.ROOT)
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                                    else
-                                        StateFree.copy(alpha = 0.3f),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable { showModeDialog = true }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = if (operatingMode == OperatingMode.ROOT) Icons.Default.Bolt else Icons.Default.Shield,
-                                    contentDescription = null,
-                                    tint = if (operatingMode == OperatingMode.ROOT) MaterialTheme.colorScheme.primary else StateFree,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (operatingMode == OperatingMode.ROOT) "Root" else "Non-Root",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (operatingMode == OperatingMode.ROOT) MaterialTheme.colorScheme.primary else StateFree
-                                )
-                            }
-                        }
-                    },
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Bolt,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "ForCify",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 19.sp,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                    },
-                    actions = {
-                        // Search toggle button: Clicking Search Anywhere opens keyboard!
-                        IconButton(
-                            onClick = {
-                                isSearchExpanded = !isSearchExpanded
-                                if (!isSearchExpanded) {
-                                    viewModel.setSearchQuery("")
-                                    keyboardController?.hide()
-                                }
-                            }
-                        ) {
-                            Icon(imageVector = Icons.Default.Search, contentDescription = "Search Apps")
-                        }
+    val listState = rememberLazyListState()
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
 
-                        // THE "+" BUTTON ON TOP REQUESTED BY USER!
-                        IconButton(
-                            onClick = { viewModel.openAddApps() },
-                            modifier = Modifier
-                                .testTag("add_apps_top_button")
-                                .padding(end = 2.dp)
-                        ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                if (isMultiSelectMode) {
+                    val selectedApps = allManagedApps.filter { selected.contains(it.packageName) }
+                    val selectable = if (searchQuery.isBlank()) pendingApps else (filteredNotHibernating + filteredWillHibernateSoon)
+                    val allSelected = selectable.isNotEmpty() && selectable.all { selected.contains(it.packageName) }
+                    SelectionTopBar(
+                        selectedApps = selectedApps,
+                        allSelected = allSelected,
+                        menuExpanded = showSelectionMenu,
+                        onMenuExpandedChange = { showSelectionMenu = it },
+                        onClose = { selected = emptySet() },
+                        onSelectAll = {
+                            selected = if (allSelected) emptySet() else selectable.map { it.packageName }.toSet()
+                        },
+                        onHibernate = {
+                            viewModel.forceStopSelected(selectedApps)
+                            selected = emptySet()
+                        },
+                        viewModel = viewModel,
+                        operatingMode = operatingMode,
+                        onDone = { selected = emptySet() }
+                    )
+                } else {
+                    CenterAlignedTopAppBar(
+                        navigationIcon = {
+                            ModePill(
+                                isRoot = operatingMode == OperatingMode.ROOT,
+                                onClick = { showModeDialog = true },
+                                modifier = Modifier.padding(start = 12.dp)
+                            )
+                        },
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Bolt,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "ForCify",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                        },
+                        actions = {
+                            ExpressiveIconButton(
+                                icon = Icons.Rounded.Search,
+                                contentDescription = "Search apps",
+                                onClick = {
+                                    isSearchExpanded = !isSearchExpanded
+                                    if (!isSearchExpanded) {
+                                        viewModel.setSearchQuery("")
+                                        keyboardController?.hide()
+                                    }
+                                },
+                                container = if (isSearchExpanded) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                content = if (isSearchExpanded) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            val cookie = badgeShape(BadgeShape.COOKIE)
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
+                                    .padding(horizontal = 4.dp)
+                                    .size(42.dp)
+                                    .testTag("add_apps_top_button")
+                                    .clip(cookie)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .clickable { viewModel.openAddApps() },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
-                                    contentDescription = "Add Apps to Freeze List",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
+                                    contentDescription = "Add apps to freeze list",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
-                        }
 
-                        // Three-dot menu: Styled to match app's clean card design
-                        Box {
-                            IconButton(onClick = { showMenu = true }) {
-                                Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options")
+                            Box(modifier = Modifier.padding(end = 8.dp)) {
+                                ExpressiveIconButton(
+                                    icon = Icons.Rounded.MoreVert,
+                                    contentDescription = "Options",
+                                    onClick = { showMenu = true }
+                                )
+                                ExpressiveMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false }
+                                ) {
+                                    ExpressiveMenuGroup {
+                                        MenuRow(Icons.Default.Refresh, "Refresh status", "Scan all apps again") {
+                                            showMenu = false
+                                            viewModel.refreshApps()
+                                        }
+                                        MenuRow(Icons.Default.PowerOff, "Cut boot receivers", "Stop apps starting at boot") {
+                                            showMenu = false
+                                            viewModel.openCutBootDialog()
+                                        }
+                                        MenuRow(Icons.Default.Memory, "RAM usage", "See which apps use memory") {
+                                            showMenu = false
+                                            viewModel.openRamUsageDialog()
+                                        }
+                                    }
+                                    ExpressiveMenuDivider()
+                                    ExpressiveMenuGroup {
+                                        MenuRow(Icons.Default.Settings, "Settings", "Hibernation, mode and lists") {
+                                            showMenu = false
+                                            showSettings = true
+                                        }
+                                    }
+                                }
                             }
-                            DropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false },
-                                modifier = Modifier
-                                    .widthIn(min = 230.dp)
-                                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(16.dp)),
-                                shape = RoundedCornerShape(16.dp),
-                                containerColor = Color.White,
-                                tonalElevation = 0.dp,
-                                shadowElevation = 10.dp
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Refresh Status", fontWeight = FontWeight.Medium) },
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.refreshApps()
-                                    },
-                                    leadingIcon = {
-                                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Cut Boot Receivers", fontWeight = FontWeight.Medium) },
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.openCutBootDialog()
-                                    },
-                                    leadingIcon = {
-                                        Icon(imageVector = Icons.Default.PowerOff, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("RAM Usage", fontWeight = FontWeight.Medium) },
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.openRamUsageDialog()
-                                    },
-                                    leadingIcon = {
-                                        Icon(imageVector = Icons.Default.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                )
-                                HorizontalDivider(color = Color(0xFFE2E8F0))
-                                DropdownMenuItem(
-                                    text = { Text("Export App List", fontWeight = FontWeight.Medium) },
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.openExportDialog()
-                                    },
-                                    leadingIcon = {
-                                        Icon(imageVector = Icons.Default.Upload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Import App List", fontWeight = FontWeight.Medium) },
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.openImportDialog()
-                                    },
-                                    leadingIcon = {
-                                        Icon(imageVector = Icons.Default.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                )
-                                HorizontalDivider(color = Color(0xFFE2E8F0))
-                                DropdownMenuItem(
-                                    text = { Text("Switch Operating Mode", fontWeight = FontWeight.Medium) },
-                                    onClick = {
-                                        showMenu = false
-                                        showModeDialog = true
-                                    },
-                                    leadingIcon = {
-                                        Icon(imageVector = Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Re-run Setup Wizard", fontWeight = FontWeight.Medium) },
-                                    onClick = {
-                                        showMenu = false
-                                        viewModel.resetSetup()
-                                    },
-                                    leadingIcon = {
-                                        Icon(imageVector = Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
-                )
-            }
-        },
-        bottomBar = {
-            if (isMultiSelectMode) {
-                val selectedApps = allManagedApps.filter { selectedPackagesForBatchStop.contains(it.packageName) }
-                val singleSelected = selectedApps.firstOrNull()
-                var showSelectionOverflow by remember { mutableStateOf(false) }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White,
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (selectedApps.size == 1) singleSelected?.appName ?: "" else "${selectedApps.size} Selected",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.weight(1f)
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background
                         )
+                    )
+                }
+            },
+            floatingActionButton = {
+                if (!isMultiSelectMode && allManagedApps.isNotEmpty()) {
+                    val hasStoppable = stoppableCount > 0
+                    val label = when {
+                        stoppableCount > 0 -> "Force stop ($stoppableCount)"
+                        protectedWorkingCount > 0 -> "Protected ($protectedWorkingCount)"
+                        else -> "All hibernated"
+                    }
+                    CompactStopButton(
+                        label = label,
+                        highlighted = hasStoppable,
+                        expanded = fabExpanded,
+                        onClick = { viewModel.forceStopAllRunning() },
+                        modifier = Modifier
+                            .testTag("force_stop_fab_button")
+                            .navigationBarsPadding()
+                            .padding(bottom = 8.dp, end = 4.dp)
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                AnimatedVisibility(visible = isSearchExpanded && !isMultiSelectMode) {
+                    ExpressiveSearchField(
+                        value = searchQuery,
+                        onValueChange = { viewModel.setSearchQuery(it) },
+                        placeholder = "Filter apps",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        inputModifier = Modifier.focusRequester(searchFocusRequester)
+                    )
+                }
 
-                        // Force Stop / Hibernate Button
-                        IconButton(
-                            onClick = {
-                                viewModel.forceStopSelected(selectedApps)
-                                selectedPackagesForBatchStop = emptySet()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PowerSettingsNew,
-                                contentDescription = "Force Stop",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
+                if (isLoading && allManagedApps.isEmpty()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        ExpressiveLoader(size = 56.dp)
+                    }
+                } else if (allManagedApps.isEmpty()) {
+                    if (!isInitialScanCompleted) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            ExpressiveLoader(size = 56.dp)
+                        }
+                    } else {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            EmptyStateView(
+                                isSearchActive = searchQuery.isNotBlank(),
+                                onAddApps = { viewModel.openAddApps() },
+                                onImportApps = { viewModel.openImportDialog() }
                             )
                         }
-
-                        // Selection Options Overflow Menu
-                        Box {
-                            IconButton(onClick = { showSelectionOverflow = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Options",
-                                    tint = Color.White
-                                )
-                            }
-
-                            DropdownMenu(
-                                expanded = showSelectionOverflow,
-                                onDismissRequest = { showSelectionOverflow = false },
-                                modifier = Modifier
-                                    .widthIn(min = 230.dp)
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-                                shape = RoundedCornerShape(16.dp),
-                                containerColor = Color.White,
-                                tonalElevation = 6.dp,
-                                shadowElevation = 10.dp
-                            ) {
-                                if (selectedApps.size == 1 && singleSelected != null) {
-                                    DropdownMenuItem(
-                                        text = { Text("Run") },
-                                        onClick = {
-                                            showSelectionOverflow = false
-                                            viewModel.launchApp(singleSelected.packageName)
-                                        },
-                                        leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = null) }
-                                    )
-                                }
-
-                                DropdownMenuItem(
-                                    text = { Text("Degreenify selected app") },
-                                    onClick = {
-                                        showSelectionOverflow = false
-                                        selectedApps.forEach { viewModel.removeAppFromFreezeList(it.packageName) }
-                                        selectedPackagesForBatchStop = emptySet()
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
-                                )
-
-                                if (selectedApps.size == 1 && singleSelected != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text("Restrict running as foreground")
-                                                Checkbox(
-                                                    checked = singleSelected.isRestrictedForeground,
-                                                    onCheckedChange = null,
-                                                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                                                )
-                                            }
-                                        },
-                                        onClick = {
-                                            viewModel.toggleRestrictRunningAsForeground(singleSelected)
-                                        }
-                                    )
-
-                                    HorizontalDivider()
-
-                                    Text(
-                                        text = "HIBERNATION SETTINGS",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                                    )
-
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text("Ignore working state")
-                                                Checkbox(
-                                                    checked = singleSelected.ignoreWorkingState,
-                                                    onCheckedChange = null,
-                                                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                                                )
-                                            }
-                                        },
-                                        onClick = {
-                                            viewModel.toggleIgnoreWorkingState(singleSelected)
-                                        }
-                                    )
-
-                                    DropdownMenuItem(
-                                        text = { Text("Inspect Wake-Ups") },
-                                        onClick = {
-                                            showSelectionOverflow = false
-                                            viewModel.selectAppForWakeup(singleSelected)
-                                        },
-                                        leadingIcon = { Icon(Icons.Default.Bolt, contentDescription = null) }
-                                    )
-                                }
-                            }
-                        }
                     }
-                }
-            }
-        },
-        floatingActionButton = {
-            if (!isMultiSelectMode && allManagedApps.isNotEmpty()) {
-                val hasStoppable = stoppableCount > 0
-                ExtendedFloatingActionButton(
-                    onClick = { viewModel.forceStopAllRunning() },
-                    containerColor = if (hasStoppable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (hasStoppable) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .testTag("force_stop_fab_button")
-                        .navigationBarsPadding()
-                        .padding(bottom = 12.dp, end = 8.dp),
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.PowerSettingsNew,
-                            contentDescription = "Force Stop Button",
-                            modifier = Modifier.size(22.dp)
-                        )
-                    },
-                    text = {
-                        val fabLabel = when {
-                            stoppableCount > 0 -> "Force Stop ($stoppableCount)"
-                            protectedWorkingCount > 0 -> "Working Protected ($protectedWorkingCount)"
-                            else -> "All Hibernated ✓"
-                        }
-                        Text(
-                            text = fabLabel,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                )
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            // Optional Search Bar with "X" clear button: Clicking Search Anywhere opens keyboard!
-            AnimatedVisibility(visible = isSearchExpanded && !isMultiSelectMode) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { viewModel.setSearchQuery(it) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .focusRequester(searchFocusRequester)
-                        .clickable { focusSearchSafely() },
-                    placeholder = { Text("Filter running apps...") },
-                    leadingIcon = {
-                        IconButton(onClick = { focusSearchSafely() }) {
-                            Icon(imageVector = Icons.Default.Search, contentDescription = "Search")
-                        }
-                    },
-                    trailingIcon = if (searchQuery.isNotBlank()) {
-                        {
-                            IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                Icon(imageVector = Icons.Default.Close, contentDescription = "Clear")
-                            }
-                        }
-                    } else null,
-                    shape = RoundedCornerShape(12.dp),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                    )
-                )
-            }
-
-            if (!isInitialScanCompleted && allManagedApps.isNotEmpty()) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().height(2.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.Transparent
-                )
-            }
-
-            // Main Content: Strictly running apps only, no stopped/hibernated lists cluttering the page!
-            if (isLoading && allManagedApps.isEmpty()) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+                } else if (searchQuery.isNotBlank() && filteredNotHibernating.isEmpty() &&
+                    filteredWillHibernateSoon.isEmpty() && filteredHibernated.isEmpty()
                 ) {
-                    CircularProgressIndicator()
-                }
-            } else if (allManagedApps.isEmpty()) {
-                if (!isInitialScanCompleted) {
-                    // Waiting for the database to report; never spin forever once it did
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 3.dp)
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "No apps match \"$searchQuery\"",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                 } else {
-                    // Truly empty state when no apps are added yet
-                    EmptyStateView(
-                        isSearchActive = searchQuery.isNotBlank(),
-                        onAddApps = { viewModel.openAddApps() },
-                        onImportApps = { viewModel.openImportDialog() }
-                    )
-                }
-            } else if (searchQuery.isNotBlank() && filteredNotHibernating.isEmpty() && filteredWillHibernateSoon.isEmpty() && filteredHibernated.isEmpty()) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No apps match '$searchQuery'",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 14.sp
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Celebration Banner when all apps are hibernated (ONLY show after real live scan confirms it!)
-                    if (isInitialScanCompleted && filteredNotHibernating.isEmpty() && filteredWillHibernateSoon.isEmpty() && allManagedApps.isNotEmpty() && searchQuery.isBlank()) {
-                        item {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                colors = CardDefaults.cardColors(containerColor = StateFree.copy(alpha = 0.08f)),
-                                shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, StateFree.copy(alpha = 0.25f))
-                            ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        if (isInitialScanCompleted && filteredNotHibernating.isEmpty() &&
+                            filteredWillHibernateSoon.isEmpty() && searchQuery.isBlank()
+                        ) {
+                            item(key = "all_clean_banner") {
+                                AllHibernatedBanner(count = allManagedApps.size)
+                            }
+                        }
+
+                        if (filteredNotHibernating.isNotEmpty()) {
+                            item(key = "header_not_hibernating") {
+                                SectionHeader(
+                                    title = if (isMultiSelectMode) "Long press or tap apps to select"
+                                    else "Not hibernating automatically (${filteredNotHibernating.size})",
+                                    trailing = if (!isMultiSelectMode && protectedWorkingCount > 0)
+                                        "$protectedWorkingCount working protected"
+                                    else "${filteredNotHibernating.size} running",
+                                    trailingColor = if (!isMultiSelectMode && protectedWorkingCount > 0) StateWorking
+                                    else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 0.dp)
+                                )
+                            }
+                            items(filteredNotHibernating.size, key = { filteredNotHibernating[it].packageName }) { index ->
+                                val app = filteredNotHibernating[index]
+                                AppRowItem(
+                                    app = app,
+                                    index = index,
+                                    count = filteredNotHibernating.size,
+                                    selected = selected.contains(app.packageName),
+                                    selectionMode = isMultiSelectMode,
+                                    detectedWakeUpCount = remember(detectedWakeUpEvents, app.packageName, app.isWakeUpMonitoringEnabled) {
+                                        if (app.isWakeUpMonitoringEnabled) detectedWakeUpEvents.count { it.packageName == app.packageName && !it.isCut } else 0
+                                    },
+                                    onToggleSelect = {
+                                        selected = if (selected.contains(app.packageName)) selected - app.packageName else selected + app.packageName
+                                    },
+                                    onOpen = { viewModel.selectAppForWakeup(app) }
+                                )
+                            }
+                        }
+
+                        if (filteredWillHibernateSoon.isNotEmpty()) {
+                            item(key = "header_will_hibernate") {
+                                SectionHeader(
+                                    title = "Will hibernate soon after screen goes off (${filteredWillHibernateSoon.size})",
+                                    trailing = "${filteredWillHibernateSoon.size} pending",
+                                    trailingColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            items(filteredWillHibernateSoon.size, key = { filteredWillHibernateSoon[it].packageName }) { index ->
+                                val app = filteredWillHibernateSoon[index]
+                                AppRowItem(
+                                    app = app,
+                                    index = index,
+                                    count = filteredWillHibernateSoon.size,
+                                    selected = selected.contains(app.packageName),
+                                    selectionMode = isMultiSelectMode,
+                                    detectedWakeUpCount = remember(detectedWakeUpEvents, app.packageName, app.isWakeUpMonitoringEnabled) {
+                                        if (app.isWakeUpMonitoringEnabled) detectedWakeUpEvents.count { it.packageName == app.packageName && !it.isCut } else 0
+                                    },
+                                    onToggleSelect = {
+                                        selected = if (selected.contains(app.packageName)) selected - app.packageName else selected + app.packageName
+                                    },
+                                    onOpen = { viewModel.selectAppForWakeup(app) }
+                                )
+                            }
+                        }
+
+                        if (filteredHibernated.isNotEmpty()) {
+                            item(key = "header_hibernated") {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable { isHibernatedSectionExpanded = !isHibernatedSectionExpanded }
+                                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(StateFree),
-                                        contentAlignment = Alignment.Center
-                                    ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = if (isHibernatedSectionExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "All Apps Stopped & Hibernated",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "${allManagedApps.size} apps are background-free. Zero RAM or battery wasted.",
-                                            fontSize = 11.sp,
+                                            text = "Hibernated (${filteredHibernated.size})",
+                                            style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                }
-                            }
-                        }
-                    }
-
-                    // 1. NOT HIBERNATING AUTOMATICALLY SECTION
-                    if (filteredNotHibernating.isNotEmpty()) {
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isMultiSelectMode) "LONG PRESS OR TAP APPS TO SELECT" else "NOT HIBERNATING AUTOMATICALLY (${filteredNotHibernating.size})",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (!isMultiSelectMode && protectedWorkingCount > 0) {
                                     Text(
-                                        text = "$protectedWorkingCount Working Protected",
-                                        fontSize = 11.sp,
-                                        color = StateWorking,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                } else {
-                                    Text(
-                                        text = "${filteredNotHibernating.size} Running",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
+                                        text = if (isHibernatedSectionExpanded) "Collapse" else "Expand",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
-                        }
-                        items(filteredNotHibernating, key = { it.packageName }) { app ->
-                            val isSelected = selectedPackagesForBatchStop.contains(app.packageName)
-                            val appWakeUpCount = remember(detectedWakeUpEvents, app.packageName, app.isWakeUpMonitoringEnabled) {
-                                if (app.isWakeUpMonitoringEnabled) {
-                                    detectedWakeUpEvents.count { it.packageName == app.packageName && !it.isCut }
-                                } else {
-                                    0
-                                }
-                            }
-                            GreenifyStyleAppCard(
-                                app = app,
-                                isSelectionMode = isMultiSelectMode,
-                                isSelected = isSelected,
-                                detectedWakeUpCount = appWakeUpCount,
-                                onToggleSelect = {
-                                    selectedPackagesForBatchStop = if (isSelected) {
-                                        selectedPackagesForBatchStop - app.packageName
-                                    } else {
-                                        selectedPackagesForBatchStop + app.packageName
-                                    }
-                                },
-                                onLongClick = {
-                                    selectedPackagesForBatchStop = selectedPackagesForBatchStop + app.packageName
-                                },
-                                onForceStop = { viewModel.forceStopSingle(app) },
-                                onRun = { viewModel.launchApp(app.packageName) },
-                                onToggleRestrictForeground = { viewModel.toggleRestrictRunningAsForeground(app) },
-                                onToggleMonitorWakeUp = { viewModel.toggleWakeUpMonitoring(app.packageName) },
-                                onOpenWakeup = { viewModel.selectAppForWakeup(app) },
-                                onRemove = { viewModel.removeAppFromFreezeList(app.packageName) },
-                                onToggleIgnoreWorking = { viewModel.toggleIgnoreWorkingState(app) }
-                            )
-                        }
-                    }
-
-                    // 2. WILL HIBERNATE SOON AFTER SCREEN GOES OFF SECTION
-                    if (filteredWillHibernateSoon.isNotEmpty()) {
-                        item {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "WILL HIBERNATE SOON AFTER SCREEN GOES OFF (${filteredWillHibernateSoon.size})",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "${filteredWillHibernateSoon.size} Pending",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                        items(filteredWillHibernateSoon, key = { it.packageName }) { app ->
-                            val isSelected = selectedPackagesForBatchStop.contains(app.packageName)
-                            val appWakeUpCount = remember(detectedWakeUpEvents, app.packageName, app.isWakeUpMonitoringEnabled) {
-                                if (app.isWakeUpMonitoringEnabled) {
-                                    detectedWakeUpEvents.count { it.packageName == app.packageName && !it.isCut }
-                                } else {
-                                    0
-                                }
-                            }
-                            GreenifyStyleAppCard(
-                                app = app,
-                                isSelectionMode = isMultiSelectMode,
-                                isSelected = isSelected,
-                                detectedWakeUpCount = appWakeUpCount,
-                                onToggleSelect = {
-                                    selectedPackagesForBatchStop = if (isSelected) {
-                                        selectedPackagesForBatchStop - app.packageName
-                                    } else {
-                                        selectedPackagesForBatchStop + app.packageName
-                                    }
-                                },
-                                onLongClick = {
-                                    selectedPackagesForBatchStop = selectedPackagesForBatchStop + app.packageName
-                                },
-                                onForceStop = { viewModel.forceStopSingle(app) },
-                                onRun = { viewModel.launchApp(app.packageName) },
-                                onToggleRestrictForeground = { viewModel.toggleRestrictRunningAsForeground(app) },
-                                onToggleMonitorWakeUp = { viewModel.toggleWakeUpMonitoring(app.packageName) },
-                                onOpenWakeup = { viewModel.selectAppForWakeup(app) },
-                                onRemove = { viewModel.removeAppFromFreezeList(app.packageName) },
-                                onToggleIgnoreWorking = { viewModel.toggleIgnoreWorkingState(app) }
-                            )
-                        }
-                    }
-
-                    // 3. HIBERNATED SECTION (Collapsible)
-                    if (filteredHibernated.isNotEmpty()) {
-                        item {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { isHibernatedSectionExpanded = !isHibernatedSectionExpanded }
-                                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = if (isHibernatedSectionExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "HIBERNATED (${filteredHibernated.size})",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                            if (isHibernatedSectionExpanded) {
+                                items(filteredHibernated.size, key = { filteredHibernated[it].packageName }) { index ->
+                                    val app = filteredHibernated[index]
+                                    AppRowItem(
+                                        app = app,
+                                        index = index,
+                                        count = filteredHibernated.size,
+                                        selected = selected.contains(app.packageName),
+                                        selectionMode = isMultiSelectMode,
+                                        hibernated = true,
+                                        detectedWakeUpCount = remember(detectedWakeUpEvents, app.packageName, app.isWakeUpMonitoringEnabled) {
+                                            if (app.isWakeUpMonitoringEnabled) detectedWakeUpEvents.count { it.packageName == app.packageName && !it.isCut } else 0
+                                        },
+                                        onToggleSelect = {
+                                            selected = if (selected.contains(app.packageName)) selected - app.packageName else selected + app.packageName
+                                        },
+                                        onOpen = { viewModel.selectAppForWakeup(app) }
                                     )
                                 }
-                                Text(
-                                    text = if (isHibernatedSectionExpanded) "Tap to collapse" else "Tap to expand",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        if (isHibernatedSectionExpanded) {
-                            items(filteredHibernated, key = { it.packageName }) { app ->
-                                val isSelected = selectedPackagesForBatchStop.contains(app.packageName)
-                                val appWakeUpCount = remember(detectedWakeUpEvents, app.packageName, app.isWakeUpMonitoringEnabled) {
-                                    if (app.isWakeUpMonitoringEnabled) {
-                                        detectedWakeUpEvents.count { it.packageName == app.packageName && !it.isCut }
-                                    } else {
-                                        0
-                                    }
-                                }
-                                GreenifyStyleAppCard(
-                                    app = app,
-                                    isSelectionMode = isMultiSelectMode,
-                                    isSelected = isSelected,
-                                    isHibernated = true,
-                                    detectedWakeUpCount = appWakeUpCount,
-                                    onToggleSelect = {
-                                        selectedPackagesForBatchStop = if (isSelected) {
-                                            selectedPackagesForBatchStop - app.packageName
-                                        } else {
-                                            selectedPackagesForBatchStop + app.packageName
-                                        }
-                                    },
-                                    onLongClick = {
-                                        selectedPackagesForBatchStop = selectedPackagesForBatchStop + app.packageName
-                                    },
-                                    onForceStop = { viewModel.forceStopSingle(app) },
-                                    onRun = { viewModel.launchApp(app.packageName) },
-                                    onToggleRestrictForeground = { viewModel.toggleRestrictRunningAsForeground(app) },
-                                    onToggleMonitorWakeUp = { viewModel.toggleWakeUpMonitoring(app.packageName) },
-                                    onOpenWakeup = { viewModel.selectAppForWakeup(app) },
-                                    onRemove = { viewModel.removeAppFromFreezeList(app.packageName) },
-                                    onToggleIgnoreWorking = { viewModel.toggleIgnoreWorkingState(app) }
-                                )
                             }
                         }
                     }
                 }
             }
         }
+
+        // Settings page, slides over the dashboard
+        AnimatedVisibility(
+            visible = showSettings,
+            enter = slideInHorizontally(
+                initialOffsetX = { it },
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+            ) + fadeIn(tween(150)),
+            exit = slideOutHorizontally(
+                targetOffsetX = { it },
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+            ) + fadeOut(tween(120))
+        ) {
+            SettingsScreen(
+                viewModel = viewModel,
+                onBack = { showSettings = false }
+            )
+        }
     }
 
-    // Modal Add Apps Sheet with Sort options and Hide System Apps inside Three-Dot
     if (showAddAppsSheet) {
         AddAppsDialog(
             allApps = allInstalledApps,
@@ -1015,13 +589,10 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
             onSelectSortOption = { viewModel.setAddAppSortOption(it) },
             isLoading = isLoadingAddApps,
             onDismiss = { viewModel.closeAddApps() },
-            onConfirmAdd = { selected ->
-                viewModel.addAppsToFreezeList(selected)
-            }
+            onConfirmAdd = { picked -> viewModel.addAppsToFreezeList(picked) }
         )
     }
 
-    // Cut Boot Receivers Dialog
     if (showCutBootDialog) {
         CutBootReceiversDialog(
             viewModel = viewModel,
@@ -1029,7 +600,6 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
         )
     }
 
-    // Wake-Up Paths Manager Dialog (App list with selection, path choices, and re-attach)
     if (showWakeUpManagerDialog) {
         WakeUpPathsManagerDialog(
             viewModel = viewModel,
@@ -1037,37 +607,26 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
         )
     }
 
-    // Wake-Up Inspection & Granular Cut Dialog
     selectedAppForWakeup?.let { app ->
         WakeUpCutDialog(
             app = app,
             operatingMode = operatingMode,
+            isLoading = pathsLoading,
+            events = detectedWakeUpEvents.filter { it.packageName == app.packageName },
             onDismiss = { viewModel.selectAppForWakeup(null) },
-            onTogglePath = { item, path, cut ->
-                viewModel.toggleSpecificWakeUpPath(item, path, cut)
-            },
-            onCutSafePaths = { item ->
-                viewModel.cutSafeWakeUpPaths(item)
-            },
-            onCutAllPaths = { item ->
-                viewModel.cutAllWakeUpPaths(item)
-            },
-            onRestoreAllPaths = { item ->
-                viewModel.restoreAllWakeUpPaths(item)
-            },
-            onForceStop = { item ->
-                viewModel.forceStopSingle(item)
-            },
-            onToggleMonitor = { enabled ->
-                viewModel.setWakeUpMonitoring(app.packageName, enabled)
-            },
-            onDismissDetectedEvent = { event ->
-                viewModel.dismissDetectedWakeUpEvent(event)
-            }
+            onTogglePath = { item, path, cut -> viewModel.toggleSpecificWakeUpPath(item, path, cut) },
+            onCutSafePaths = { item -> viewModel.cutSafeWakeUpPaths(item) },
+            onCutAllPaths = { item -> viewModel.cutAllWakeUpPaths(item) },
+            onRestoreAllPaths = { item -> viewModel.restoreAllWakeUpPaths(item) },
+            onForceStop = { item -> viewModel.forceStopSingle(item) },
+            onToggleMonitor = { enabled -> viewModel.setWakeUpMonitoring(app.packageName, enabled) },
+            onCutDetectedEvent = { event -> viewModel.cutDetectedWakeUpEvent(event) },
+            onRestoreDetectedEvent = { event -> viewModel.restoreDetectedWakeUpEvent(event) },
+            onDismissDetectedEvent = { event -> viewModel.dismissDetectedWakeUpEvent(event) },
+            onOpenAppSettings = { viewModel.openAppSettingsScreen(app.packageName) }
         )
     }
 
-    // Batch Force Stop Progress Dialog
     if (batchProgress.isRunning) {
         BatchProgressDialog(
             progress = batchProgress,
@@ -1075,9 +634,8 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
         )
     }
 
-    // Switch Mode Dialog
     if (showModeDialog) {
-        SwitchModeDialog(
+        ModeSwitchDialog(
             currentMode = operatingMode,
             onSelectMode = { newMode ->
                 viewModel.selectOperatingMode(newMode)
@@ -1087,7 +645,6 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
         )
     }
 
-    // RAM Usage Bottom Sheet
     if (showRamUsageDialog) {
         RamUsageBottomSheet(
             ramOverview = systemRamOverview,
@@ -1102,483 +659,422 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
         )
     }
 
-    // App List Export Dialog
     if (showExportDialog) {
-        AppListExportDialog(
-            viewModel = viewModel,
-            onDismiss = { viewModel.closeExportDialog() }
-        )
+        AppListExportDialog(viewModel = viewModel, onDismiss = { viewModel.closeExportDialog() })
     }
 
-    // App List Import Dialog
     if (showImportDialog) {
-        AppListImportDialog(
-            viewModel = viewModel,
-            onDismiss = { viewModel.closeImportDialog() }
+        AppListImportDialog(viewModel = viewModel, onDismiss = { viewModel.closeImportDialog() })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Top bars and menus
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun ModePill(isRoot: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val container = if (isRoot) MaterialTheme.colorScheme.primaryContainer else StateFreeBg
+    val content = if (isRoot) MaterialTheme.colorScheme.onPrimaryContainer else StateFree
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(container)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (isRoot) Icons.Default.Bolt else Icons.Default.Shield,
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = if (isRoot) "Root" else "Non-root",
+            style = MaterialTheme.typography.labelMedium,
+            color = content
         )
     }
 }
 
-/**
- * Greenify-style app card:
- * - App name and status
- * - Working Mode protection badge & "Working Mode Ignored" indicator
- * - Stop action on right
- * - Long press to multi-select apps for batch force stop
- * - 3-Dot menu with Ignore Working Mode toggle
- */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GreenifyStyleAppCard(
-    app: InstalledAppItem,
-    isSelectionMode: Boolean,
-    isSelected: Boolean,
-    isHibernated: Boolean = false,
-    detectedWakeUpCount: Int = 0,
-    onToggleSelect: () -> Unit,
-    onLongClick: () -> Unit,
-    onForceStop: () -> Unit,
-    onRun: () -> Unit,
-    onToggleRestrictForeground: () -> Unit,
-    onToggleMonitorWakeUp: () -> Unit = {},
-    onOpenWakeup: () -> Unit,
-    onRemove: () -> Unit,
-    onToggleIgnoreWorking: () -> Unit
+private fun MenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean? = null,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    onClick: () -> Unit
 ) {
-    var showItemMenu by remember { mutableStateOf(false) }
+    ExpressiveMenuItem(
+        icon = icon,
+        title = title,
+        onClick = onClick,
+        subtitle = subtitle,
+        checked = checked == true,
+        enabled = enabled,
+        destructive = destructive
+    )
+}
 
-    val isWillHibernateSoon = app.state != AppState.FOREGROUND &&
-        app.state != AppState.EVADING_RESTRICTIONS &&
-        app.state != AppState.WORKING_STATE
+/**
+ * Greenify style selection bar: a solid bar with the selection count, the zZ hibernate button
+ * and one overflow menu. It replaces the per-app Stop buttons and 3-dot menus.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(
+    selectedApps: List<InstalledAppItem>,
+    allSelected: Boolean,
+    menuExpanded: Boolean,
+    onMenuExpandedChange: (Boolean) -> Unit,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onHibernate: () -> Unit,
+    viewModel: PureStopViewModel,
+    operatingMode: OperatingMode,
+    onDone: () -> Unit
+) {
+    val single = selectedApps.singleOrNull()
+    val pkgs = selectedApps.map { it.packageName }.toSet()
+    val isRoot = operatingMode == OperatingMode.ROOT
 
-    val stateText = when {
-        app.stateDetail.isNotBlank() && app.stateDetail != "Hibernated" && app.stateDetail != "Pending Hibernation" -> app.stateDetail
-        app.state == AppState.EVADING_RESTRICTIONS -> "Running as foreground (evading restrictions)"
-        app.state == AppState.FOREGROUND -> "Foreground"
-        app.state == AppState.WORKING_STATE -> if (app.secondaryDetail.contains("recent", ignoreCase = true)) "In recent tasks (protected)" else "Working State"
-        isWillHibernateSoon -> ""
-        else -> ""
-    }
-
-    val stateColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(12.dp)
+    TopAppBar(
+        navigationIcon = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Clear selection")
+            }
+        },
+        title = {
+            Text(
+                text = single?.appName ?: "${selectedApps.size} selected",
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            .combinedClickable(
-                onClick = {
-                    if (isSelectionMode) {
-                        onToggleSelect()
-                    } else {
-                        onOpenWakeup()
-                    }
-                },
-                onLongClick = onLongClick
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isSelectionMode) {
-                Checkbox(
-                    checked = isSelected,
-                    onCheckedChange = { onToggleSelect() },
-                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.padding(end = 4.dp)
+        },
+        actions = {
+            IconButton(onClick = onSelectAll) {
+                Icon(
+                    imageVector = Icons.Rounded.SelectAll,
+                    contentDescription = if (allSelected) "Deselect all" else "Select all"
                 )
             }
-
-            AppIconImage(
-                drawable = app.icon,
-                appName = app.appName,
-                size = 44.dp,
-                packageName = app.packageName
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // Greenify Style Title & Subtitle
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = app.appName,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (detectedWakeUpCount > 0) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFFEF3C7))
-                                .border(1.dp, Color(0xFFFDE68A), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Bolt,
-                                    contentDescription = null,
-                                    tint = Color(0xFFD97706),
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Text(
-                                    text = "$detectedWakeUpCount Wake-Up${if (detectedWakeUpCount > 1) "s" else ""}",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF92400E)
-                                )
-                            }
-                        }
-                    } else if (app.isWakeUpMonitoringEnabled) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFF1F5F9))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "Monitoring",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFF64748B)
-                            )
-                        }
-                    }
-                }
-
-                if (stateText.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stateText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = stateColor,
-                        maxLines = 1
-                    )
-                }
-
-                if (app.secondaryDetail.isNotBlank()) {
-                    for (line in app.secondaryDetail.lines()) {
-                        val trimmed = line.trim()
-                        if (trimmed.isNotBlank() && trimmed != "Will hibernate after screen off" && trimmed != "Pending Hibernation") {
-                            Spacer(modifier = Modifier.height(1.dp))
-                            Text(
-                                text = trimmed,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
+            IconButton(onClick = onHibernate) {
+                ZzGlyph(color = MaterialTheme.colorScheme.onPrimaryContainer, size = 20.sp)
             }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            val isActuallyHibernated = isHibernated || app.isStoppedState || app.state == AppState.BACKGROUND_FREE || app.stateDetail.equals("Hibernated", ignoreCase = true)
-
-            // Stop Button on Right: ONLY display for running/pending apps, NEVER for hibernated apps!
-            if (!isSelectionMode && !isActuallyHibernated) {
-                Button(
-                    onClick = onForceStop,
-                    modifier = Modifier
-                        .height(34.dp)
-                        .testTag("force_stop_${app.packageName}"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp)
+            Box {
+                IconButton(onClick = { onMenuExpandedChange(true) }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "Options")
+                }
+                ExpressiveMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { onMenuExpandedChange(false) },
+                    minWidth = 270.dp
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.StopCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Stop",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    val monitorAllOn = selectedApps.isNotEmpty() && selectedApps.all { it.isWakeUpMonitoringEnabled }
+                    val ignoreAllOn = selectedApps.isNotEmpty() && selectedApps.all { it.ignoreWorkingState }
+                    val restrictAllOn = selectedApps.isNotEmpty() && selectedApps.all { it.isRestrictedForeground }
+
+                    ExpressiveMenuGroup {
+                    if (single != null) {
+                        MenuRow(Icons.Default.PlayArrow, "Run", "Open app in foreground") {
+                            onMenuExpandedChange(false)
+                            viewModel.launchApp(single.packageName)
+                        }
+                        MenuRow(Icons.Default.Sensors, "Inspect wake-ups", "See what can start this app") {
+                            onMenuExpandedChange(false)
+                            viewModel.selectAppForWakeup(single)
+                            onDone()
+                        }
+                    }
+                    MenuRow(
+                        icon = Icons.Default.Bolt,
+                        title = "Monitor wake-up path",
+                        subtitle = if (isRoot) "Catch what starts the app in the background" else "Needs root",
+                        checked = monitorAllOn,
+                        enabled = isRoot
+                    ) {
+                        onMenuExpandedChange(false)
+                        viewModel.setWakeUpMonitoringBatch(pkgs, !monitorAllOn)
+                    }
+                    }
+                    ExpressiveMenuDivider()
+                    ExpressiveMenuGroup {
+                    MenuRow(
+                        icon = Icons.Default.HourglassTop,
+                        title = "Ignore working state",
+                        subtitle = "Hibernate even if in recent tasks or playing media",
+                        checked = ignoreAllOn
+                    ) {
+                        onMenuExpandedChange(false)
+                        viewModel.setIgnoreWorkingStateBatch(pkgs, !ignoreAllOn)
+                    }
+                    MenuRow(
+                        icon = Icons.Default.Block,
+                        title = "Restrict running as foreground",
+                        subtitle = "Prevent sticky background notifications",
+                        checked = restrictAllOn
+                    ) {
+                        onMenuExpandedChange(false)
+                        viewModel.setRestrictForegroundBatch(pkgs, !restrictAllOn)
+                    }
+                    }
+                    ExpressiveMenuDivider()
+                    ExpressiveMenuGroup {
+                    MenuRow(Icons.Default.Delete, "Remove from ForCify", destructive = true) {
+                        onMenuExpandedChange(false)
+                        viewModel.removeAppsFromFreezeList(pkgs)
+                        onDone()
+                    }
+                    }
                 }
             }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    )
+}
 
-            if (!isSelectionMode) {
-                Box {
-                    IconButton(onClick = { showItemMenu = true }) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Options",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showItemMenu,
-                        onDismissRequest = { showItemMenu = false },
-                        modifier = Modifier
-                            .widthIn(min = 300.dp, max = 345.dp)
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(16.dp)),
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = Color.White,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 10.dp
-                    ) {
-                        // 1. Launch App
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text("Launch Application", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text("Open app in foreground", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            },
-                            onClick = {
-                                showItemMenu = false
-                                onRun()
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        )
-
-                        // 2. Show Detected Wake-Up Path: Only displayed once wake-up paths have been successfully detected!
-                        if (detectedWakeUpCount > 0) {
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Detected Wake-Up Paths", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFB45309))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(Color(0xFFFEF3C7))
-                                                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                                            ) {
-                                                Text("$detectedWakeUpCount", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E))
-                                            }
-                                        }
-                                        Text(
-                                            "Inspect and cut caught background wake-ups",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    showItemMenu = false
-                                    onOpenWakeup()
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Bolt,
-                                        contentDescription = null,
-                                        tint = Color(0xFFD97706),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            )
-                        }
-
-                        // 3. Monitor Wake-Up Path (App Specific)
-                        DropdownMenuItem(
-                            text = {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text("Monitor Wake-Up Path", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text(
-                                        if (app.isWakeUpMonitoringEnabled) "Monitoring active • Catch silent background autostarts" else "Catch silent background autostarts",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Bolt,
-                                    contentDescription = null,
-                                    tint = if (app.isWakeUpMonitoringEnabled) Color(0xFFD97706) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            },
-                            trailingIcon = {
-                                Checkbox(
-                                    checked = app.isWakeUpMonitoringEnabled,
-                                    onCheckedChange = { onToggleMonitorWakeUp() },
-                                    colors = CheckboxDefaults.colors(checkedColor = Color(0xFFD97706))
-                                )
-                            },
-                            onClick = {
-                                onToggleMonitorWakeUp()
-                            }
-                        )
-
-                        HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
-
-                        // 4. Ignore Working State
-                        DropdownMenuItem(
-                            text = {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text("Ignore Working State", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text("Hibernate even if in Recent Tasks or media playback", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Shield,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            },
-                            trailingIcon = {
-                                Checkbox(
-                                    checked = app.ignoreWorkingState,
-                                    onCheckedChange = { onToggleIgnoreWorking() },
-                                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                                )
-                            },
-                            onClick = {
-                                onToggleIgnoreWorking()
-                            }
-                        )
-
-                        // 5. Restrict Running as Foreground
-                        DropdownMenuItem(
-                            text = {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text("Block Foreground Service", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text("Prevent sticky background notifications", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.NotificationsOff,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            },
-                            trailingIcon = {
-                                Checkbox(
-                                    checked = app.isRestrictedForeground,
-                                    onCheckedChange = { onToggleRestrictForeground() },
-                                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                                )
-                            },
-                            onClick = {
-                                onToggleRestrictForeground()
-                            }
-                        )
-
-                        HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
-
-                        // 6. Remove from ForCify
-                        DropdownMenuItem(
-                            text = {
-                                Text("Remove from ForCify", fontWeight = FontWeight.Medium, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                            },
-                            onClick = {
-                                showItemMenu = false
-                                onRemove()
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        )
-                    }
+/** Compact floating pill. The label folds away when the list is scrolled. */
+@Composable
+private fun CompactStopButton(
+    label: String,
+    highlighted: Boolean,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val container by animateColorAsState(
+        if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+        label = "fabContainer"
+    )
+    val content = if (highlighted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(44.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = container,
+        contentColor = content,
+        shadowElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.PowerSettingsNew,
+                contentDescription = "Force stop",
+                modifier = Modifier.size(18.dp)
+            )
+            AnimatedVisibility(visible = expanded) {
+                Row {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
         }
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// List rows
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * One app. Tap opens the wake-up sheet, long press starts selection (Greenify style).
+ * Rows of one section are joined: big outer corners, small corners between neighbours.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AllHibernatedCleanCard(
-    managedCount: Int,
-    onAddMore: () -> Unit
+private fun androidx.compose.foundation.lazy.LazyItemScope.AppRowItem(
+    app: InstalledAppItem,
+    index: Int,
+    count: Int,
+    selected: Boolean,
+    selectionMode: Boolean,
+    detectedWakeUpCount: Int,
+    onToggleSelect: () -> Unit,
+    onOpen: () -> Unit,
+    hibernated: Boolean = false
 ) {
-    Card(
+    val shape: Shape = rememberGroupedShape(index = index, count = count, expanded = selected)
+    val container by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        label = "rowContainer"
+    )
+
+    val isActuallyHibernated = hibernated || app.isStoppedState ||
+        app.state == AppState.BACKGROUND_FREE || app.stateDetail.equals("Hibernated", ignoreCase = true)
+    val stateText = when {
+        app.stateDetail.isNotBlank() && app.stateDetail != "Hibernated" && app.stateDetail != "Pending Hibernation" -> app.stateDetail
+        app.state == AppState.EVADING_RESTRICTIONS -> "Running as foreground (evading restrictions)"
+        app.state == AppState.FOREGROUND -> "Foreground"
+        app.state == AppState.WORKING_STATE ->
+            if (app.secondaryDetail.contains("recent", ignoreCase = true)) "In recent tasks (protected)" else "Working state"
+        else -> ""
+    }
+    val stateColor = when (app.state) {
+        AppState.EVADING_RESTRICTIONS -> StateEvading
+        AppState.WORKING_STATE -> StateWorking
+        AppState.FOREGROUND -> stateColors(AppState.FOREGROUND).second
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
         modifier = Modifier
+            .animateItem()
             .fillMaxWidth()
-            .padding(vertical = 16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, StateFree.copy(alpha = 0.35f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            .clip(shape)
+            .combinedClickable(
+                onClick = { if (selectionMode) onToggleSelect() else onOpen() },
+                onLongClick = onToggleSelect
+            ),
+        shape = shape,
+        color = container
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(48.dp)) {
+                AppIconImage(
+                    drawable = app.icon,
+                    appName = app.appName,
+                    size = 48.dp,
+                    packageName = app.packageName
+                )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = selected,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
+                    exit = scaleOut() + fadeOut()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .border(2.dp, container, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selected",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = app.appName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (stateText.isNotBlank()) {
+                    Text(
+                        text = stateText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = stateColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else if (isActuallyHibernated) {
+                    Text(
+                        text = "Hibernated",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = StateFree
+                    )
+                }
+                for (line in app.secondaryDetail.lines()) {
+                    val trimmed = line.trim()
+                    if (trimmed.isNotBlank() && trimmed != "Will hibernate after screen off" && trimmed != "Pending Hibernation") {
+                        Text(
+                            text = trimmed,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            if (detectedWakeUpCount > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
+                TonalPill(
+                    text = "$detectedWakeUpCount wake-up${if (detectedWakeUpCount > 1) "s" else ""}",
+                    container = StateWorkingBg,
+                    content = StateWorking,
+                    icon = Icons.Default.Bolt
+                )
+            } else if (app.isWakeUpMonitoringEnabled) {
+                Spacer(modifier = Modifier.width(8.dp))
+                TonalPill(
+                    text = "Monitoring",
+                    container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    content = MaterialTheme.colorScheme.onSurfaceVariant,
+                    icon = Icons.Default.Sensors
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Empty and info states
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun AllHibernatedBanner(count: Int) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        shape = RoundedCornerShape(26.dp),
+        color = StateFreeBg
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(StateFreeBg),
+                    .size(40.dp)
+                    .clip(badgeShape(BadgeShape.COOKIE))
+                    .background(StateFree),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.CheckCircle,
+                    imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = StateFree,
-                    modifier = Modifier.size(44.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "All Apps Stopped & Hibernated",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "$managedCount apps in your freeze list are currently background-free. Zero RAM or battery wasted.",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                lineHeight = 18.sp
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            Button(
-                onClick = onAddMore,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "Add More Apps", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "All apps hibernated",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "$count apps are background free. No RAM or battery wasted.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -1599,58 +1095,49 @@ private fun EmptyStateView(
     ) {
         Box(
             modifier = Modifier
-                .size(70.dp)
-                .clip(CircleShape)
+                .size(96.dp)
+                .clip(badgeShape(BadgeShape.SUNNY))
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.Bolt,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp)
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(44.dp)
             )
         }
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = if (isSearchActive) "No Matching Apps" else "Add apps to force stop",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
+            text = if (isSearchActive) "No matching apps" else "Add apps to hibernate",
+            style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = if (isSearchActive)
-                "Try searching with another name or clear the search query."
+                "Try another name or clear the search."
             else
-                "Pick the apps you want to control. ForCify shows what is running and force stops them on demand.",
-            fontSize = 13.sp,
+                "Pick the apps you want to control. ForCify shows what is running and hibernates them for you.",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            lineHeight = 18.sp
+            textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(24.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(
-                onClick = onAddApps,
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+            Button(onClick = onAddApps) {
+                Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add Apps", fontWeight = FontWeight.Bold)
+                Text("Add apps")
             }
             if (!isSearchActive) {
-                OutlinedButton(
-                    onClick = onImportApps,
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                OutlinedButton(onClick = onImportApps) {
+                    Icon(imageVector = Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Import List", fontWeight = FontWeight.SemiBold)
+                    Text("Import list")
                 }
             }
         }
@@ -1664,329 +1151,32 @@ private fun BatchProgressDialog(
 ) {
     AlertDialog(
         onDismissRequest = {},
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
-            Text(
-                text = "Force Stopping Apps...",
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Text(text = "Hibernating apps", style = MaterialTheme.typography.titleLarge)
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Stopping: ${progress.currentAppName}",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
+                    text = progress.currentAppName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = progress.summary,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-                if (progress.totalCount > 0) {
-                    val frac = progress.completedCount.toFloat() / progress.totalCount.toFloat()
-                    LinearProgressIndicator(
-                        progress = { frac },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Dismiss")
-            }
-        }
-    )
-}
-
-@Composable
-private fun SwitchModeDialog(
-    currentMode: OperatingMode,
-    onSelectMode: (OperatingMode) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Text("Switch Operating Mode", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ModeSelectionItem(
-                    title = "Root Mode (SuperSU / Magisk / KernelSU)",
-                    description = "Instant background termination via 'am force-stop' and kernel appops component cutoff. Requires root access.",
-                    isSelected = currentMode == OperatingMode.ROOT,
-                    onClick = { onSelectMode(OperatingMode.ROOT) }
-                )
-                ModeSelectionItem(
-                    title = "Non-Root Mode (Accessibility Automation)",
-                    description = "Safe automated force stop using Android Accessibility Service. Works on standard unrooted devices.",
-                    isSelected = currentMode == OperatingMode.NON_ROOT,
-                    onClick = { onSelectMode(OperatingMode.NON_ROOT) }
+                Spacer(modifier = Modifier.height(18.dp))
+                ExpressiveProgress(
+                    progress = if (progress.totalCount > 0) progress.completedCount.toFloat() / progress.totalCount.toFloat() else null
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
-            }
+            TextButton(onClick = onDismiss) { Text("Dismiss") }
         }
     )
 }
-
-@Composable
-private fun ModeSelectionItem(
-    title: String,
-    description: String,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        ),
-        border = if (isSelected) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        shape = RoundedCornerShape(10.dp)
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                if (isSelected) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = description,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 15.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun DetectedWakeUpsCard(
-    events: List<com.example.model.DetectedWakeUpEvent>,
-    onCutPath: (com.example.model.DetectedWakeUpEvent) -> Unit,
-    onInspect: (com.example.model.DetectedWakeUpEvent) -> Unit,
-    onDismiss: (com.example.model.DetectedWakeUpEvent) -> Unit,
-    onCutAll: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFFFFFBEB)
-        ),
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFF59E0B)),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFF59E0B)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Bolt,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Background Wake-Ups Detected (${events.size})",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = Color(0xFF92400E)
-                    )
-                }
-
-                if (events.size > 1) {
-                    TextButton(
-                        onClick = onCutAll,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "Cut All (${events.size})",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFD97706)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                events.take(4).forEach { event ->
-                    DetectedWakeUpItemRow(
-                        event = event,
-                        onCutPath = { onCutPath(event) },
-                        onInspect = { onInspect(event) },
-                        onDismiss = { onDismiss(event) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetectedWakeUpItemRow(
-    event: com.example.model.DetectedWakeUpEvent,
-    onCutPath: () -> Unit,
-    onInspect: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFDE68A))
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = event.appName,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = Color(0xFF1E293B)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFFEF3C7))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = event.pathTitle,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF92400E)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${event.triggerContext} • ${event.formattedTime}",
-                        fontSize = 11.sp,
-                        color = Color(0xFF64748B),
-                        lineHeight = 14.sp
-                    )
-                    Text(
-                        text = event.componentName,
-                        fontSize = 10.sp,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        color = Color(0xFF94A3B8),
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Dismiss",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = onCutPath,
-                    modifier = Modifier.weight(1f).height(34.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFD97706),
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCut,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Cut This Path Only",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onInspect,
-                    modifier = Modifier.height(34.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCBD5E1))
-                ) {
-                    Text(
-                        text = "Inspect",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF475569)
-                    )
-                }
-            }
-        }
-    }
-}
-

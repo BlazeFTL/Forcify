@@ -2,21 +2,23 @@ package com.example.ui.theme
 
 import android.app.Activity
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-private val PureStopLightColorScheme = lightColorScheme(
+private val ForCifyLightColorScheme = lightColorScheme(
     primary = PrimaryLight,
     onPrimary = OnPrimaryLight,
     primaryContainer = PrimaryContainerLight,
@@ -35,30 +37,54 @@ private val PureStopLightColorScheme = lightColorScheme(
     onSurface = OnSurfaceLight,
     surfaceVariant = SurfaceVariantLight,
     onSurfaceVariant = OnSurfaceVariantLight,
+    surfaceContainerLowest = SurfaceContainerLowestLight,
+    surfaceContainerLow = SurfaceContainerLowLight,
+    surfaceContainer = SurfaceContainerLight,
+    surfaceContainerHigh = SurfaceContainerHighLight,
+    surfaceContainerHighest = SurfaceContainerHighestLight,
     outline = OutlineLight,
-    outlineVariant = OutlineVariantLight
+    outlineVariant = OutlineVariantLight,
+    error = ErrorLight,
+    errorContainer = ErrorContainerLight,
+    onErrorContainer = OnErrorContainerLight
 )
 
-private val PureStopDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF60A5FA),
-    onPrimary = Color(0xFF0F172A),
-    primaryContainer = Color(0xFF1E3A8A),
-    onPrimaryContainer = Color(0xFFDBEAFE),
-    secondary = Color(0xFF38BDF8),
-    onSecondary = Color(0xFF0F172A),
-    background = Color(0xFF090D16),
-    onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF0F172A),
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF1E293B),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF334155),
-    outlineVariant = Color(0xFF1E293B)
+private val ForCifyDarkColorScheme = darkColorScheme(
+    primary = Color(0xFFB4C5FF),
+    onPrimary = Color(0xFF002A78),
+    primaryContainer = Color(0xFF1B3FA8),
+    onPrimaryContainer = Color(0xFFDCE4FF),
+    secondary = Color(0xFFBFC6DC),
+    secondaryContainer = Color(0xFF3F4759),
+    tertiary = Color(0xFFDEB8FF),
+    tertiaryContainer = Color(0xFF603681),
+    background = Color(0xFF0E1320),
+    onBackground = Color(0xFFE3E7F4),
+    surface = Color(0xFF0E1320),
+    onSurface = Color(0xFFE3E7F4),
+    surfaceVariant = Color(0xFF44495A),
+    onSurfaceVariant = Color(0xFFC6CBDA),
+    surfaceContainerLowest = Color(0xFF090D16),
+    surfaceContainerLow = Color(0xFF151A28),
+    surfaceContainer = Color(0xFF191E2D),
+    surfaceContainerHigh = Color(0xFF232837),
+    surfaceContainerHighest = Color(0xFF2E3342),
+    outline = Color(0xFF8F94A6),
+    outlineVariant = Color(0xFF44495A)
+)
+
+/** Rounder shapes than stock Material 3: expressive UI uses large radii on purpose. */
+val ForCifyShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp)
 )
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = false, // Defaults to beautiful light theme as requested!
+    darkTheme: Boolean = false, // Light theme by default
     dynamicColor: Boolean = false, // Keep distinct custom branding
     content: @Composable () -> Unit,
 ) {
@@ -67,8 +93,8 @@ fun MyApplicationTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> PureStopDarkColorScheme
-        else -> PureStopLightColorScheme
+        darkTheme -> ForCifyDarkColorScheme
+        else -> ForCifyLightColorScheme
     }
 
     val view = LocalView.current
@@ -86,6 +112,7 @@ fun MyApplicationTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
+        shapes = ForCifyShapes,
         typography = Typography,
         content = content
     )

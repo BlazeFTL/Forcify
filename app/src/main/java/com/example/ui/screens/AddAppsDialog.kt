@@ -1,8 +1,15 @@
 package com.example.ui.screens
 
+import com.example.ui.components.ExpressiveMenuDivider
+import com.example.ui.components.ExpressiveFilterTabs
+import com.example.ui.components.ExpressiveSheet
+import androidx.compose.material3.SheetValue
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,38 +23,37 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,23 +63,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.model.AppSortOption
 import com.example.model.AppState
 import com.example.model.InstalledAppItem
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.AppStatusBadge
+import com.example.ui.components.ExpressiveIconButton
+import com.example.ui.components.ExpressiveLoader
+import com.example.ui.components.ExpressiveMenu
+import com.example.ui.components.ExpressiveMenuGroup
+import com.example.ui.components.ExpressiveMenuItem
+import com.example.ui.components.ExpressiveMenuLabel
+import com.example.ui.components.ExpressiveMenuSwitchItem
+import com.example.ui.components.ExpressiveSearchField
+import com.example.ui.components.ExpressiveSwitch
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SelectionDot
+import com.example.ui.components.TonalPill
+import com.example.ui.components.rememberGroupedShape
+import com.example.ui.theme.RiskCaution
+import com.example.ui.theme.RiskCautionBg
 
-private enum class AddAppFilter {
-    ALL,
-    RUNNING,
-    EVADING
+private enum class AddAppFilter(val label: String) {
+    ALL("All"),
+    RUNNING("Running now"),
+    EVADING("Evading")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,18 +110,16 @@ fun AddAppsDialog(
     onDismiss: () -> Unit,
     onConfirmAdd: (List<InstalledAppItem>) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var searchQuery by remember { mutableStateOf("") }
     var currentFilter by remember { mutableStateOf(AddAppFilter.ALL) }
     var showOptionsMenu by remember { mutableStateOf(false) }
-    val selectedPackages = remember { mutableStateOf(mutableSetOf<String>()) }
-    val searchFocusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
+    var selectedPackages by remember { mutableStateOf(setOf<String>()) }
+    var rangeAnchor by remember { mutableStateOf<String?>(null) }
+    val haptics = LocalHapticFeedback.current
 
-    // Filter candidate apps (exclude already managed apps and apply system filter & sorting)
+    // Candidate apps: not managed yet, system filter, search, state filter, sorting
     val candidateApps = remember(allApps, managedPackageNames, searchQuery, currentFilter, hideSystemApps, sortOption) {
         val filtered = allApps.filter { !managedPackageNames.contains(it.packageName) }.filter { item ->
-            // System app filter
             if (hideSystemApps && item.isSystemApp) return@filter false
 
             val matchesQuery = searchQuery.isBlank() ||
@@ -114,7 +133,6 @@ fun AddAppsDialog(
                     item.state == AppState.EVADING_RESTRICTIONS
                 AddAppFilter.EVADING -> item.state == AppState.EVADING_RESTRICTIONS
             }
-
             matchesQuery && matchesFilter
         }
 
@@ -127,178 +145,110 @@ fun AddAppsDialog(
             AppSortOption.SIZE_ASC -> filtered.sortedBy { it.appSize }
         }
     }
+    val (unsafeCandidateApps, safeCandidateApps) = remember(candidateApps) {
+        candidateApps.partition { it.isUnsafeToForceStop }
+    }
 
-    ModalBottomSheet(
+    fun toggle(pkg: String) {
+        selectedPackages = if (selectedPackages.contains(pkg)) selectedPackages - pkg else selectedPackages + pkg
+    }
+
+    // Order the list is drawn in: safe apps first, then the "not safe" group.
+    val displayedApps = remember(safeCandidateApps, unsafeCandidateApps) {
+        safeCandidateApps + unsafeCandidateApps
+    }
+
+    // Long press two apps: everything between them (inclusive) gets selected.
+    fun onRowLongPress(pkg: String) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        val anchor = rangeAnchor
+        val anchorIndex = if (anchor == null) -1 else displayedApps.indexOfFirst { it.packageName == anchor }
+        if (anchor == null || anchorIndex < 0) {
+            rangeAnchor = pkg
+            selectedPackages = selectedPackages + pkg
+        } else if (anchor == pkg) {
+            rangeAnchor = null
+        } else {
+            val targetIndex = displayedApps.indexOfFirst { it.packageName == pkg }
+            if (targetIndex >= 0) {
+                val from = minOf(anchorIndex, targetIndex)
+                val to = maxOf(anchorIndex, targetIndex)
+                selectedPackages = selectedPackages + displayedApps.subList(from, to + 1).map { it.packageName }
+            }
+            rangeAnchor = null
+        }
+    }
+
+    ExpressiveSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
-        modifier = Modifier.fillMaxSize()
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        fullScreen = true
     ) {
         Column(
             modifier = Modifier
+                .padding(top = 12.dp)
                 .fillMaxSize()
                 .navigationBarsPadding()
         ) {
-            // Header with title and Three-Dot Menu
+            // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(start = 24.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
-                        text = "Add Apps to Freeze List",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
+                        text = "Add apps",
+                        style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "${candidateApps.size} apps available • ${sortOption.label}",
-                        fontSize = 12.sp,
+                        text = "${candidateApps.size} apps available · ${sortOption.label}",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
-                    }
-
-                    // Three-dot options menu positioned to the right side of X
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Box {
-                        IconButton(onClick = { showOptionsMenu = true }) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Options and Sorting",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        DropdownMenu(
+                        ExpressiveIconButton(
+                            icon = Icons.Rounded.Tune,
+                            contentDescription = "Sort and filter",
+                            onClick = { showOptionsMenu = true }
+                        )
+                        SortFilterMenu(
                             expanded = showOptionsMenu,
-                            onDismissRequest = { showOptionsMenu = false }
-                        ) {
-                            Text(
-                                text = "SORT APPLICATIONS",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                            )
-                            AppSortOption.values().forEach { option ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = option.label,
-                                            fontWeight = if (sortOption == option) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (sortOption == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    onClick = {
-                                        showOptionsMenu = false
-                                        onSelectSortOption(option)
-                                    },
-                                    leadingIcon = {
-                                        if (sortOption == option) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        } else {
-                                            Spacer(modifier = Modifier.size(24.dp))
-                                        }
-                                    }
-                                )
-                            }
-
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                            Text(
-                                text = "FILTER",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = if (hideSystemApps) "Hide System Apps ✓" else "Hide System Apps",
-                                        fontWeight = if (hideSystemApps) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                },
-                                onClick = {
-                                    showOptionsMenu = false
-                                    onToggleHideSystemApps(!hideSystemApps)
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (hideSystemApps) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = null,
-                                        tint = if (hideSystemApps) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            )
-                        }
+                            onDismiss = { showOptionsMenu = false },
+                            sortOption = sortOption,
+                            onSelectSortOption = {
+                                showOptionsMenu = false
+                                onSelectSortOption(it)
+                            },
+                            hideSystemApps = hideSystemApps,
+                            onToggleHideSystemApps = onToggleHideSystemApps
+                        )
                     }
+                    ExpressiveIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        onClick = onDismiss
+                    )
                 }
             }
 
-            // Search Bar with "X" clear button: Clicking Search Anywhere opens keyboard!
-            OutlinedTextField(
+            ExpressiveSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp)
-                    .focusRequester(searchFocusRequester)
-                    .clickable {
-                        try {
-                            searchFocusRequester.requestFocus()
-                            keyboardController?.show()
-                        } catch (_: Exception) {
-                        }
-                    },
-                placeholder = { Text("Search installed applications...") },
-                leadingIcon = {
-                    IconButton(onClick = {
-                        try {
-                            searchFocusRequester.requestFocus()
-                            keyboardController?.show()
-                        } catch (_: Exception) {
-                        }
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                trailingIcon = if (searchQuery.isNotBlank()) {
-                    {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear search query",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                )
+                placeholder = "Search installed apps",
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
             )
 
-            // Filter Chips & Quick Select Row
+            // Filters and quick select
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -306,284 +256,125 @@ fun AddAppsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = currentFilter == AddAppFilter.ALL,
-                    onClick = { currentFilter = AddAppFilter.ALL },
-                    label = { Text("All", fontSize = 12.sp) }
-                )
-                FilterChip(
-                    selected = currentFilter == AddAppFilter.RUNNING,
-                    onClick = { currentFilter = AddAppFilter.RUNNING },
-                    label = { Text("Running Now", fontSize = 12.sp) }
-                )
-                FilterChip(
-                    selected = currentFilter == AddAppFilter.EVADING,
-                    onClick = { currentFilter = AddAppFilter.EVADING },
-                    label = { Text("Evading", fontSize = 12.sp) }
+                ExpressiveFilterTabs(
+                    labels = AddAppFilter.values().map { it.label },
+                    selectedIndex = currentFilter.ordinal,
+                    onSelect = { currentFilter = AddAppFilter.values()[it] }
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = if (selectedPackages.value.size == candidateApps.size && candidateApps.isNotEmpty()) "Deselect" else "Select All",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable {
-                        if (selectedPackages.value.size == candidateApps.size) {
-                            selectedPackages.value = mutableSetOf()
-                        } else {
-                            selectedPackages.value = candidateApps.map { it.packageName }.toMutableSet()
-                        }
+                val allSelected = candidateApps.isNotEmpty() && candidateApps.all { selectedPackages.contains(it.packageName) }
+                TextButton(
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    onClick = {
+                        selectedPackages = if (allSelected) emptySet() else candidateApps.map { it.packageName }.toSet()
                     }
-                )
-            }
-
-            // List of candidate apps
-            val (unsafeCandidateApps, safeCandidateApps) = remember(candidateApps) {
-                candidateApps.partition { it.isUnsafeToForceStop }
+                ) {
+                    Text(if (allSelected) "Deselect" else "Select all")
+                }
             }
 
             if (isLoading) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    ExpressiveLoader(size = 56.dp)
                 }
             } else if (candidateApps.isEmpty()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (searchQuery.isNotBlank()) "No apps match '$searchQuery'" else "All eligible apps are already added!",
+                        text = if (searchQuery.isNotBlank()) "No apps match \"$searchQuery\"" else "All eligible apps are already added",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 14.sp
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    // Safe candidate apps
-                    if (safeCandidateApps.isNotEmpty() && unsafeCandidateApps.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "APPS TO FREEZE (${safeCandidateApps.size})",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp)
+                    if (safeCandidateApps.isNotEmpty()) {
+                        item(key = "header_safe") {
+                            SectionHeader(
+                                title = "Apps to freeze (${safeCandidateApps.size})",
+                                modifier = Modifier.padding(horizontal = 0.dp)
+                            )
+                        }
+                        items(safeCandidateApps.size, key = { safeCandidateApps[it].packageName }) { index ->
+                            val app = safeCandidateApps[index]
+                            val isSelected = selectedPackages.contains(app.packageName)
+                            AddAppRow(
+                                modifier = Modifier.animateItem(),
+                                app = app,
+                                index = index,
+                                count = safeCandidateApps.size,
+                                selected = isSelected,
+                                caution = false,
+                                isRangeStart = rangeAnchor == app.packageName,
+                                onToggle = { toggle(app.packageName) },
+                                onLongPress = { onRowLongPress(app.packageName) }
                             )
                         }
                     }
 
-                    items(safeCandidateApps, key = { it.packageName }) { app ->
-                        val isSelected = selectedPackages.value.contains(app.packageName)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable {
-                                    val current = selectedPackages.value.toMutableSet()
-                                    if (isSelected) current.remove(app.packageName) else current.add(app.packageName)
-                                    selectedPackages.value = current
-                                }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIconImage(
-                                drawable = app.icon,
-                                appName = app.appName,
-                                size = 42.dp,
-                                packageName = app.packageName
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = app.appName,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (app.isSystemApp) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                                        ) {
-                                            Text(text = "System", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-                                Text(
-                                    text = app.packageName,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    AppStatusBadge(state = app.state)
-                                    if (app.wakeUpDetails.wakeupCount24h > 0) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "${app.wakeUpDetails.wakeupCount24h} launches",
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { checked ->
-                                    val current = selectedPackages.value.toMutableSet()
-                                    if (checked) current.add(app.packageName) else current.remove(app.packageName)
-                                    selectedPackages.value = current
-                                },
-                                colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                            )
-                        }
-                    }
-
-                    // NOT SAFE TO FORCE STOP SECTION AT BOTTOM REQUESTED BY USER (SS 6 - 8)
                     if (unsafeCandidateApps.isNotEmpty()) {
-                        item {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = Color(0xFFFFFBEB)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFDE68A))
+                        item(key = "header_unsafe") {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 16.dp, bottom = 8.dp),
+                                shape = RoundedCornerShape(26.dp),
+                                color = RiskCautionBg
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
+                                    modifier = Modifier.padding(16.dp),
                                     verticalAlignment = Alignment.Top
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Warning,
                                         contentDescription = null,
-                                        tint = Color(0xFFD97706),
-                                        modifier = Modifier.size(20.dp)
+                                        tint = RiskCaution,
+                                        modifier = Modifier.size(22.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
                                     Column {
                                         Text(
-                                            text = "NOT SAFE TO FORCE STOP (${unsafeCandidateApps.size})",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF92400E)
+                                            text = "Not safe to force stop (${unsafeCandidateApps.size})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = RiskCaution
                                         )
-                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Spacer(modifier = Modifier.height(2.dp))
                                         Text(
-                                            text = "May cause notifications not appearing, typing/keyboard failures, or media/volume issues. You can still select and add them if desired.",
-                                            fontSize = 11.sp,
-                                            color = Color(0xFF78350F),
-                                            lineHeight = 15.sp
+                                            text = "Notifications, keyboard or media and volume controls may stop working. You can still add them.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
                         }
-
-                        items(unsafeCandidateApps, key = { it.packageName }) { app ->
-                            val isSelected = selectedPackages.value.contains(app.packageName)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isSelected) Color(0xFFF59E0B) else Color(0xFFFDE68A),
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable {
-                                        val current = selectedPackages.value.toMutableSet()
-                                        if (isSelected) current.remove(app.packageName) else current.add(app.packageName)
-                                        selectedPackages.value = current
-                                    }
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AppIconImage(
-                                    drawable = app.icon,
-                                    appName = app.appName,
-                                    size = 42.dp,
-                                    packageName = app.packageName
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = app.appName,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(Color(0xFFFEF3C7))
-                                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                                        ) {
-                                            Text(text = "Caution", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
-                                        }
-                                    }
-                                    Text(
-                                        text = app.packageName,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = "⚠️ ${app.unsafeReason}",
-                                        fontSize = 10.sp,
-                                        color = Color(0xFFB45309),
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 2,
-                                        lineHeight = 13.sp
-                                    )
-                                }
-                                Checkbox(
-                                    checked = isSelected,
-                                    onCheckedChange = { checked ->
-                                        val current = selectedPackages.value.toMutableSet()
-                                        if (checked) current.add(app.packageName) else current.remove(app.packageName)
-                                        selectedPackages.value = current
-                                    },
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = Color(0xFFD97706),
-                                        checkmarkColor = Color.White
-                                    )
-                                )
-                            }
+                        items(unsafeCandidateApps.size, key = { unsafeCandidateApps[it].packageName }) { index ->
+                            val app = unsafeCandidateApps[index]
+                            val isSelected = selectedPackages.contains(app.packageName)
+                            AddAppRow(
+                                modifier = Modifier.animateItem(),
+                                app = app,
+                                index = index,
+                                count = unsafeCandidateApps.size,
+                                selected = isSelected,
+                                caution = true,
+                                isRangeStart = rangeAnchor == app.packageName,
+                                onToggle = { toggle(app.packageName) },
+                                onLongPress = { onRowLongPress(app.packageName) }
+                            )
                         }
                     }
                 }
             }
 
-            // Bottom Add Action Bar
+            // Bottom action bar
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -593,28 +384,194 @@ fun AddAppsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${selectedPackages.value.size} apps selected",
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = when {
+                            rangeAnchor != null -> "Long press another app to select the range"
+                            selectedPackages.isEmpty() -> "No apps selected"
+                            else -> "${selectedPackages.size} selected"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
                     )
                     Button(
                         onClick = {
-                            val selectedApps = allApps.filter { selectedPackages.value.contains(it.packageName) }
-                            onConfirmAdd(selectedApps)
+                            val picked = allApps.filter { selectedPackages.contains(it.packageName) }
+                            onConfirmAdd(picked)
                         },
-                        enabled = selectedPackages.value.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(10.dp)
+                        enabled = selectedPackages.isNotEmpty()
                     ) {
                         Text(
-                            text = "Add to Freeze List",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            text = if (selectedPackages.isEmpty()) "Add to freeze list" else "Add ${selectedPackages.size} to freeze list"
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AddAppRow(
+    modifier: Modifier,
+    app: InstalledAppItem,
+    index: Int,
+    count: Int,
+    selected: Boolean,
+    caution: Boolean,
+    isRangeStart: Boolean,
+    onToggle: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    val shape = rememberGroupedShape(index = index, count = count, expanded = selected)
+    val container by animateColorAsState(
+        when {
+            selected && caution -> RiskCautionBg
+            selected -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerLowest
+        },
+        label = "addRowContainer"
+    )
+    val isRunning = app.state == AppState.FOREGROUND ||
+        app.state == AppState.WORKING_STATE ||
+        app.state == AppState.EVADING_RESTRICTIONS
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .combinedClickable(onClick = onToggle, onLongClick = onLongPress),
+        shape = shape,
+        color = container
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppIconImage(
+                drawable = app.icon,
+                appName = app.appName,
+                size = 44.dp,
+                packageName = app.packageName
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = app.appName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isRangeStart) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TonalPill(
+                            text = "Range start",
+                            container = MaterialTheme.colorScheme.primary,
+                            content = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                    if (app.isSystemApp) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TonalPill(
+                            text = "System",
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Text(
+                    text = app.packageName,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isRunning || app.wakeUpDetails.wakeupCount24h > 0) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Only running apps get a state chip. A "Background Free" chip on every row was noise.
+                        if (isRunning) AppStatusBadge(state = app.state)
+                        if (app.wakeUpDetails.wakeupCount24h > 0) {
+                            if (isRunning) Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${app.wakeUpDetails.wakeupCount24h} launches today",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                if (caution && app.unsafeReason.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = app.unsafeReason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = RiskCaution,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            SelectionDot(selected = selected)
+        }
+    }
+}
+
+private fun sortIcon(option: AppSortOption): ImageVector = when (option) {
+    AppSortOption.NAME_ASC -> Icons.Default.SortByAlpha
+    AppSortOption.NAME_DESC -> Icons.AutoMirrored.Filled.Sort
+    AppSortOption.INSTALL_TIME_DESC -> Icons.Default.Schedule
+    AppSortOption.INSTALL_TIME_ASC -> Icons.Default.History
+    AppSortOption.SIZE_DESC -> Icons.Default.Storage
+    AppSortOption.SIZE_ASC -> Icons.Default.SdStorage
+}
+
+/** Sort and filter menu. The chosen sort is the one with the filled badge and check mark. */
+@Composable
+private fun SortFilterMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    sortOption: AppSortOption,
+    onSelectSortOption: (AppSortOption) -> Unit,
+    hideSystemApps: Boolean,
+    onToggleHideSystemApps: (Boolean) -> Unit
+) {
+    ExpressiveMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        minWidth = 280.dp
+    ) {
+        ExpressiveMenuLabel("Sort by")
+        ExpressiveMenuGroup {
+            for (option in AppSortOption.values()) {
+                ExpressiveMenuItem(
+                    icon = sortIcon(option),
+                    title = option.label,
+                    checked = option == sortOption,
+                    onClick = { onSelectSortOption(option) }
+                )
+            }
+        }
+        ExpressiveMenuDivider()
+        ExpressiveMenuLabel("Filter")
+        ExpressiveMenuGroup {
+            ExpressiveMenuSwitchItem(
+                title = "Hide system apps",
+                checked = hideSystemApps,
+                onCheckedChange = onToggleHideSystemApps,
+                icon = Icons.Default.VisibilityOff
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
     }
 }

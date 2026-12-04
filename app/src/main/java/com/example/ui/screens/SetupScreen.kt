@@ -238,7 +238,7 @@ private fun Step1ModeSelection(
         color = MaterialTheme.colorScheme.onBackground
     )
     Text(
-        text = "Choose how PureStop will execute force stops and manage background processes.",
+        text = "Choose how ForCify will execute force stops and manage background processes.",
         fontSize = 14.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
@@ -427,7 +427,10 @@ private fun Step2Permissions(
         // Accessibility Service for Non-Root
         PermissionCard(
             title = "Accessibility Service",
-            description = "Enables PureStop to automatically click 'Force Stop' and 'OK' in App Info settings.",
+            description = "Enables ForCify to automatically click 'Force Stop' and 'OK' in App Info settings." +
+                if (!isAccessibilityEnabled && android.os.Build.VERSION.SDK_INT >= 33) {
+                    "\nIf the switch is greyed out: App info > menu > Allow restricted settings."
+                } else "",
             icon = Icons.Default.AccessibilityNew,
             isGranted = isAccessibilityEnabled,
             statusText = if (isAccessibilityEnabled) "Service Enabled" else "Service Disabled",
@@ -453,7 +456,7 @@ private fun Step2Permissions(
     // Battery Optimization ignore
     PermissionCard(
         title = "Ignore Battery Optimizations",
-        description = "Ensures Android does not kill PureStop itself while automating app freezes.",
+        description = "Ensures Android does not kill ForCify itself while automating app freezes.",
         icon = Icons.Default.BatteryAlert,
         isGranted = isIgnoringBattery,
         statusText = if (isIgnoringBattery) "Optimizations Ignored" else "Recommended",
@@ -585,7 +588,7 @@ private fun Step3Complete(
         )
 
         Text(
-            text = "PureStop is now configured in ${if (mode == OperatingMode.ROOT) "Root Mode ⚡" else "Non-Root Mode 🛡️"}. You can now add applications to your hibernation list and force-close them on demand.",
+            text = "ForCify is now configured in ${if (mode == OperatingMode.ROOT) "Root Mode ⚡" else "Non-Root Mode 🛡️"}. You can now add applications to your hibernation list and force-close them on demand.",
             fontSize = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -628,7 +631,7 @@ private fun Step3Complete(
         ) {
             Icon(imageVector = Icons.Default.Bolt, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "Enter PureStop Dashboard", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(text = "Enter ForCify Dashboard", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

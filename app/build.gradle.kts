@@ -13,7 +13,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.purestop.kxvyrt"
+    applicationId = "com.blazeftl.forcify"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
@@ -31,7 +31,7 @@ android {
       keyPassword = System.getenv("KEY_PASSWORD")
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
+      storeFile = file("${rootDir}/ci.keystore")
       storePassword = "android"
       keyAlias = "androiddebugkey"
       keyPassword = "android"
@@ -45,7 +45,11 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
+    debug {
+      signingConfig = signingConfigs.getByName("debugConfig")
+      // Debuggable builds run Compose in slow mode. Keeps the debug signing but runs at release speed.
+      isDebuggable = false
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

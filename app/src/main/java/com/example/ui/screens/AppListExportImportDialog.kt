@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.components.ExpressiveIconButton
 import com.example.ui.viewmodel.PureStopViewModel
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -157,9 +159,7 @@ fun AppListExportDialog(
                         }
                     }
 
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
-                    }
+                    ExpressiveIconButton(icon = Icons.Rounded.Close, contentDescription = "Close", onClick = onDismiss)
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -368,9 +368,7 @@ fun AppListImportDialog(
                         }
                     }
 
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
-                    }
+                    ExpressiveIconButton(icon = Icons.Rounded.Close, contentDescription = "Close", onClick = onDismiss)
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
