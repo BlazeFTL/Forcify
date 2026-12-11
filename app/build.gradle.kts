@@ -8,6 +8,10 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val appVersion = providers.gradleProperty("app.version").getOrElse("1.0.0")
+val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (ma, mi, pa) -> ma * 10000 + mi * 100 + pa }
+val minify = providers.gradleProperty("minify").map { it.toBoolean() }.getOrElse(true)
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -16,21 +20,14 @@ android {
     applicationId = "com.blazeftl.forcify"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = appVersionCode
+    versionName = appVersion
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   signingConfigs {
-    create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
-    }
-    create("debugConfig") {
+    create("ci") {
       storeFile = file("${rootDir}/ci.keystore")
       storePassword = "android"
       keyAlias = "androiddebugkey"
@@ -40,15 +37,28 @@ android {
 
   buildTypes {
     release {
-      isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = minify
+      isShrinkResources = minify
+      isCrunchPngs = minify
+      isDebuggable = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = signingConfigs.getByName("ci")
     }
     debug {
-      signingConfig = signingConfigs.getByName("debugConfig")
-      // Debuggable builds run Compose in slow mode. Keeps the debug signing but runs at release speed.
+      signingConfig = signingConfigs.getByName("ci")
       isDebuggable = false
+    }
+  }
+  androidResources {
+    if (minify) localeFilters.add("en")
+  }
+  packaging {
+    resources {
+      excludes += setOf(
+        "/META-INF/{AL2.0,LGPL2.1}",
+        "DebugProbesKt.bin",
+        "kotlin-tooling-metadata.json",
+      )
     }
   }
   compileOptions {

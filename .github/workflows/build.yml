@@ -1,25 +1,40 @@
 name: Build APK
+
 on:
   push:
     branches:
       - main
   workflow_dispatch:
     inputs:
+      minify:
+        description: Shrink APK (R8, resource shrinking, image optimization)
+        type: boolean
+        default: true
+      bump:
+        description: Bump version (1.0.9 -> 1.1.0)
+        type: boolean
+        default: false
       release:
         description: Create GitHub release
         type: boolean
         default: false
-      tag:
-        description: Release tag (empty = v<run number>)
-        type: string
-        default: ""
       prerelease:
-        description: Mark as pre-release
+        description: Mark release as pre-release
         type: boolean
         default: false
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MINIFY: ${{ github.event_name != 'workflow_dispatch' || inputs.minify }}
+  BUMP: ${{ github.event_name == 'workflow_dispatch' && inputs.bump }}
+  RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+  PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
 
 jobs:
   build:
@@ -27,6 +42,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -49,6 +66,33 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
+      - name: Bump version
+        if: env.BUMP == 'true'
+        run: |
+          cur=$(sed -n 's/^app\.version=//p' gradle.properties | tr -d '\r ')
+          IFS=. read -r MA MI PA <<< "$cur"
+          PA=$((PA + 1))
+          if [ "$PA" -gt 9 ]; then PA=0; MI=$((MI + 1)); fi
+          if [ "$MI" -gt 9 ]; then MI=0; MA=$((MA + 1)); fi
+          sed -i "s/^app\.version=.*/app.version=$MA.$MI.$PA/" gradle.properties
+          echo "Version: $cur -> $MA.$MI.$PA"
+
+      - name: Read version
+        id: ver
+        run: |
+          v=$(sed -n 's/^app\.version=//p' gradle.properties | tr -d '\r ')
+          if [ -z "$v" ]; then echo "app.version missing in gradle.properties"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Optimize images
+        if: env.MINIFY == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick jpegoptim optipng
+          find app/src/main/res -path '*/drawable*' -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) -exec mogrify -resize '512x512>' {} +
+          find app/src/main/res -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) -exec jpegoptim --strip-all --max=85 -q {} +
+          find app/src/main/res -type f -iname '*.png' -exec optipng -o2 -quiet {} +
+
       - name: Create .env.example if missing
         run: |
           if [ ! -f ".env.example" ]; then
@@ -58,65 +102,66 @@ jobs:
             touch .env
           fi
 
-      - name: Patch build.gradle.kts
-        run: |
-          python3 - <<'EOF'
-          import re
-          with open('app/build.gradle.kts', 'r') as f:
-              content = f.read()
-          new_debug = '''debug {
-              isCrunchPngs = true
-              isMinifyEnabled = true
-              isShrinkResources = true
-              isDebuggable = false
-              signingConfig = signingConfigs.getByName(\"debugConfig\")
-              proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-          }'''
-          content = re.sub(r'debug\s*\{[^}]*\}', new_debug, content)
-          with open('app/build.gradle.kts', 'w') as f:
-              f.write(content)
-          EOF
-
       - name: Ensure proguard-rules.pro exists
         run: touch app/proguard-rules.pro
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Build APK
+        run: gradle assembleRelease -Pminify="$MINIFY" --stacktrace
 
       - name: Rename APK
         env:
           REPO_NAME: ${{ github.event.repository.name }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)
+          apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
           if [ -z "$apk" ]; then
-            echo "No APK found in app/build/outputs/apk/debug/"
+            echo "No APK found in app/build/outputs/apk/release/"
             exit 1
           fi
-          cp "$apk" "${REPO_NAME}.apk"
+          cp "$apk" "${REPO_NAME}-v${VERSION}.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ github.event.repository.name }}.apk
+          path: ${{ github.event.repository.name }}-v${{ steps.ver.outputs.version }}.apk
           archive: false
 
+      - name: Commit version bump
+        if: env.BUMP == 'true'
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradle.properties
+          git commit -m "chore: bump version to v${VERSION} [skip ci]"
+          git checkout -- .
+          git push origin "HEAD:${BRANCH}" || {
+            git pull --rebase origin "${BRANCH}"
+            git push origin "HEAD:${BRANCH}"
+          }
+
       - name: Create GitHub Release
-        if: github.event_name == 'workflow_dispatch' && inputs.release
+        if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_TAG: ${{ inputs.tag }}
-          PRERELEASE: ${{ inputs.prerelease }}
           REPO_NAME: ${{ github.event.repository.name }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          TAG="${INPUT_TAG:-v${{ github.run_number }}}"
+          TAG="v${VERSION}"
+          APK="${REPO_NAME}-v${VERSION}.apk"
+          bash .github/scripts/changelog.sh "$TAG" > changelog.md
+          cat changelog.md >> "$GITHUB_STEP_SUMMARY"
           FLAGS=()
           if [ "$PRERELEASE" = "true" ]; then FLAGS+=(--prerelease); fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${REPO_NAME}.apk" --clobber
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --notes-file changelog.md "${FLAGS[@]}"
           else
-            gh release create "$TAG" "${REPO_NAME}.apk" \
-              --target "${{ github.sha }}" \
+            gh release create "$TAG" "$APK" \
+              --target "$(git rev-parse HEAD)" \
               --title "$TAG" \
-              --generate-notes \
+              --notes-file changelog.md \
               "${FLAGS[@]}"
           fi
