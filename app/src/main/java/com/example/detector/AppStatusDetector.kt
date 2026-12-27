@@ -766,7 +766,9 @@ class AppStatusDetector(private val context: Context) {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val memInfo = ActivityManager.MemoryInfo()
             am.getMemoryInfo(memInfo)
-            val total = memInfo.totalMem
+            val gib = 1024L * 1024L * 1024L
+            val total = longArrayOf(1, 2, 3, 4, 6, 8, 12, 16, 18, 24, 32)
+                .firstOrNull { it * gib >= memInfo.totalMem }?.times(gib) ?: memInfo.totalMem
             val avail = memInfo.availMem
             val used = (total - avail).coerceAtLeast(0L)
             com.example.model.SystemRamOverview(
@@ -777,6 +779,37 @@ class AppStatusDetector(private val context: Context) {
         } catch (e: Exception) {
             com.example.model.SystemRamOverview()
         }
+    }
+
+    private val meminfoLine = Regex("""^\s*([0-9,]+)\s?[Kk]B?:\s+(\S+)\s+\(pid\s+(\d+)""")
+
+    private fun parseMeminfoPss(output: String): Map<Int, Pair<String, Long>> {
+        val procs = LinkedHashMap<Int, Pair<String, Long>>()
+        var inPss = false
+        for (line in output.lineSequence()) {
+            if (line.startsWith("Total ")) {
+                inPss = line.startsWith("Total PSS by")
+                continue
+            }
+            if (!inPss) continue
+            val m = meminfoLine.find(line) ?: continue
+            val kb = m.groupValues[1].replace(",", "").toLongOrNull() ?: continue
+            val pid = m.groupValues[3].toIntOrNull() ?: continue
+            procs[pid] = m.groupValues[2] to kb
+        }
+        return procs
+    }
+
+    private fun parsePsRss(output: String): Map<Int, Pair<String, Long>> {
+        val procs = LinkedHashMap<Int, Pair<String, Long>>()
+        for (line in output.lineSequence()) {
+            val parts = line.trim().split(Regex("""\s+"""))
+            if (parts.size < 3) continue
+            val pid = parts[0].toIntOrNull() ?: continue
+            val kb = parts[1].toLongOrNull() ?: continue
+            if (kb > 0L) procs[pid] = parts.last() to kb
+        }
+        return procs
     }
 
     private var cachedRamList: List<com.example.model.AppRamUsageItem> = emptyList()
@@ -793,113 +826,50 @@ class AppStatusDetector(private val context: Context) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val myPackage = context.packageName
 
-        // 1. In Root mode: run ps -A and dumpsys meminfo --oom to reliably detect all running processes & RAM
         if (isRoot) {
-            // Fast ps -A to get all processes running across the system (15ms)
             try {
-                val psRes = com.example.engine.RootExecutor.executeCommand("ps -A")
-                val psOut = psRes.getOrNull() ?: ""
-                var pidCol = 1
-                var rssCol = 4
+                val shell = com.example.engine.RootExecutor
+                var procs = parseMeminfoPss(shell.executeCommand("dumpsys meminfo --oom").getOrNull().orEmpty())
+                if (procs.isEmpty()) {
+                    procs = parseMeminfoPss(shell.executeCommand("dumpsys meminfo").getOrNull().orEmpty())
+                }
+                if (procs.isEmpty()) {
+                    procs = parsePsRss(shell.executeCommand("ps -A -o PID,RSS,NAME").getOrNull().orEmpty())
+                }
 
-                for (line in psOut.lines()) {
-                    val parts = line.trim().split(Regex("""\s+"""))
-                    if (parts.size < 4) continue
-                    val pidIdx = parts.indexOfFirst { it.equals("PID", ignoreCase = true) }
-                    val rssIdx = parts.indexOfFirst { it.equals("RSS", ignoreCase = true) }
-                    val vszIdx = parts.indexOfFirst { it.equals("VSZ", ignoreCase = true) || it.equals("VSIZE", ignoreCase = true) }
+                for ((pid, proc) in procs) {
+                    val (name, kb) = proc
+                    val pkg = name.substringBefore(':').removeSuffix("_zygote")
+                    if (pkg == myPackage || pkg == "system") continue
 
-                    if (pidIdx != -1 && (rssIdx != -1 || vszIdx != -1)) {
-                        pidCol = pidIdx
-                        rssCol = if (rssIdx != -1) rssIdx else vszIdx
+                    val existing = result[pkg]
+                    if (existing != null) {
+                        result[pkg] = existing.copy(
+                            pssKb = existing.pssKb + kb,
+                            pid = if (name == pkg) pid else existing.pid,
+                            processCount = existing.processCount + 1
+                        )
                         continue
                     }
-                    val procName = parts.last()
-                    val pkg = procName.substringBefore(':')
-                    if (!pkg.contains('.') || pkg.startsWith("/") || pkg == myPackage) continue
-                    if (pkg in setOf("system", "zygote", "zygote64", "surfaceflinger", "audioserver", "cameraserver", "mediaserver", "adbd", "init", "logd", "vold", "netd")) continue
-
-                    val pid = parts.getOrNull(pidCol)?.toIntOrNull() ?: 0
-                    val rssKb = parts.getOrNull(rssCol)?.toLongOrNull() ?: 0L
-                    if (rssKb <= 0L) continue
-
                     try {
                         val appInfo = pm.getApplicationInfo(pkg, 0)
-                        val appName = pm.getApplicationLabel(appInfo).toString()
-                        val icon = com.example.util.AppIconCache.getOrLoad(context, appInfo)
                         val isSys = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 ||
                             pkg.startsWith("com.android.") ||
                             pkg.startsWith("com.google.android.gms") ||
                             pkg.startsWith("com.google.android.gsf") ||
                             pkg == "android"
-
-                        val existing = result[pkg]
-                        val combined = (existing?.pssKb ?: 0L) + rssKb
                         result[pkg] = com.example.model.AppRamUsageItem(
                             packageName = pkg,
-                            appName = appName,
-                            icon = icon,
-                            pssKb = combined,
-                            pid = if (pid != 0) pid else existing?.pid ?: 0,
+                            appName = pm.getApplicationLabel(appInfo).toString(),
+                            icon = com.example.util.AppIconCache.getOrLoad(context, appInfo),
+                            pssKb = kb,
+                            pid = pid,
                             isSystemApp = isSys
                         )
                     } catch (e: Exception) {
-                        // Non-installed process
                     }
                 }
             } catch (e: Exception) {
-                // Ignore ps error
-            }
-
-            // Accurate PSS memory from dumpsys meminfo --oom (with fallback to dumpsys meminfo)
-            try {
-                var res = com.example.engine.RootExecutor.executeCommand("dumpsys meminfo --oom")
-                var output = res.getOrNull() ?: ""
-                if (output.isEmpty() || output.contains("Unknown") || !output.contains("K:")) {
-                    res = com.example.engine.RootExecutor.executeCommand("dumpsys meminfo")
-                    output = res.getOrNull() ?: ""
-                }
-                val regex = Regex("""^\s*([0-9,]+)K:\s+([a-zA-Z0-9._]+)(?::[a-zA-Z0-9._]+)?(?:\s*\(pid\s+(\d+))?""")
-
-                for (line in output.lines()) {
-                    val match = regex.find(line)
-                    if (match != null) {
-                        val kbStr = match.groupValues[1].replace(",", "")
-                        val pssKb = kbStr.toLongOrNull() ?: 0L
-                        val pkg = match.groupValues[2]
-                        val pid = match.groupValues.getOrNull(3)?.toIntOrNull() ?: 0
-
-                        if (pkg == myPackage) continue
-                        if (pkg in setOf("system", "zygote", "zygote64", "surfaceflinger", "audioserver", "cameraserver", "mediaserver", "adbd", "init", "logd", "vold", "netd")) {
-                            continue
-                        }
-
-                        try {
-                            val appInfo = pm.getApplicationInfo(pkg, 0)
-                            val appName = pm.getApplicationLabel(appInfo).toString()
-                            val icon = com.example.util.AppIconCache.getOrLoad(context, appInfo)
-                            val isSys = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 ||
-                                pkg.startsWith("com.android.") ||
-                                pkg.startsWith("com.google.android.gms") ||
-                                pkg.startsWith("com.google.android.gsf") ||
-                                pkg == "android"
-
-                            val existing = result[pkg]
-                            result[pkg] = com.example.model.AppRamUsageItem(
-                                packageName = pkg,
-                                appName = appName,
-                                icon = icon,
-                                pssKb = pssKb,
-                                pid = if (pid != 0) pid else existing?.pid ?: 0,
-                                isSystemApp = isSys
-                            )
-                        } catch (e: Exception) {
-                            // Non-app process
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                // Root command fallback
             }
         }
 

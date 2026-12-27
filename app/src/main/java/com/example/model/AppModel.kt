@@ -173,7 +173,8 @@ data class AppRamUsageItem(
     val icon: Drawable? = null,
     val pssKb: Long = 0L,
     val pid: Int = 0,
-    val isSystemApp: Boolean = false
+    val isSystemApp: Boolean = false,
+    val processCount: Int = 1
 ) {
     val ramMb: Long get() = pssKb / 1024L
     val ramFormatted: String get() {

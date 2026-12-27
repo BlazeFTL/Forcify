@@ -283,7 +283,7 @@ fun RamUsageBottomSheet(
                             color = Color(0xFF10B981)
                         )
                         Text(
-                            text = "${appsRamList.size} Active Processes",
+                            text = "${appsRamList.sumOf { it.processCount }} Active Processes",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import com.example.R
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.Image
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -270,14 +275,17 @@ fun DashboardScreen(viewModel: PureStopViewModel) {
                                     modifier = Modifier
                                         .size(32.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(MaterialTheme.colorScheme.primary),
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF2563EB), Color(0xFF4F46E5), Color(0xFF7C3AED))
+                                            )
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Bolt,
+                                    Image(
+                                        painter = painterResource(R.drawable.ic_launcher_foreground),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(19.dp)
+                                        modifier = Modifier.requiredSize(46.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))

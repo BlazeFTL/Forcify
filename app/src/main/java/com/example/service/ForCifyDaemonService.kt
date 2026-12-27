@@ -463,7 +463,7 @@ class ForCifyDaemonService : Service() {
         RootExecutor.invalidateCache()
         val states = computeStates(managed, maxDeepAgeMs = 0L)
         // Never act blindly: if the root snapshot failed we cannot know what is protected.
-        if (!RootExecutor.lastQueryOk) return
+        if (!RootExecutor.lastQueryOk || !RootExecutor.lastDeepOk) return
 
         val topBefore = topBeforeScreenOff
         val targets = managed.filter { pkg ->

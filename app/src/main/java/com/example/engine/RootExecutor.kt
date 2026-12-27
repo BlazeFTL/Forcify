@@ -241,6 +241,9 @@ object RootExecutor {
     @Volatile var lastKnownTopAt: Long = 0L
         private set
 
+    @Volatile var lastDeepOk: Boolean = false
+        private set
+
     fun invalidateCache() {
         fastPart = fastPart.copy(at = 0L)
         deepPart = deepPart.copy(at = 0L)
@@ -248,7 +251,7 @@ object RootExecutor {
 
     private val PKG_REGEX = Regex("""u\d+\s+([A-Za-z0-9._]+)/""")
     private val RECENT_A_REGEX = Regex("""\bA=(?:\d+:)?([A-Za-z0-9._]+)""")
-    private val RECENT_REAL_REGEX = Regex("""(?:realActivity|origActivity)=([A-Za-z0-9._]+)/""")
+    private val RECENT_REAL_REGEX = Regex("""(?:realActivity|origActivity|mActivityComponent)=\{?([A-Za-z0-9._]+)/""")
     private val SERVICE_REGEX = Regex("""ServiceRecord\{\S+\s+u\d+\s+([A-Za-z0-9._]+)/""")
     private val WS = Regex("""\s+""")
 
@@ -298,8 +301,8 @@ object RootExecutor {
     }
 
     private suspend fun refreshDeep() {
-        val cmd = "echo '===RECENTS==='; dumpsys activity recents 2>/dev/null | grep -E 'Recent #|realActivity=|origActivity='; " +
-            "echo '===SERVICES==='; dumpsys activity services 2>/dev/null | grep -E 'ServiceRecord\\{|isForeground=true'; " +
+        val cmd = "echo '===RECENTS==='; dumpsys activity recents 2>/dev/null | grep -E 'RECENT TASKS|Recent #|realActivity=|origActivity=|mActivityComponent='; " +
+            "echo '===SERVICES==='; dumpsys activity services 2>/dev/null | grep -E 'ACTIVITY MANAGER SERVICES|ServiceRecord\\{|isForeground=true'; " +
             "echo '===END==='"
         val output = executeCommand(cmd).getOrNull().orEmpty()
         val recents = HashSet<String>()
@@ -307,22 +310,27 @@ object RootExecutor {
         val foreground = HashSet<String>()
         var section = 0
         var lastSvc: String? = null
+        var recentsSeen = false
+        var servicesSeen = false
+        var endSeen = false
         for (line in output.lineSequence()) {
             val t = line.trim()
             if (t.isEmpty()) continue
             when (t) {
                 "===RECENTS===" -> { section = 1; continue }
                 "===SERVICES===" -> { section = 2; lastSvc = null; continue }
-                "===END===" -> { section = 0; continue }
+                "===END===" -> { section = 0; endSeen = true; continue }
             }
             when (section) {
                 1 -> {
+                    recentsSeen = true
                     if (t.contains("Recent #")) {
                         RECENT_A_REGEX.find(t)?.groupValues?.get(1)?.let { if (!ignoredPkg(it)) recents.add(it) }
                     }
                     RECENT_REAL_REGEX.find(t)?.groupValues?.get(1)?.let { if (!ignoredPkg(it)) recents.add(it) }
                 }
                 2 -> {
+                    servicesSeen = true
                     val m = SERVICE_REGEX.find(t)
                     if (m != null) {
                         lastSvc = m.groupValues[1]
@@ -334,7 +342,8 @@ object RootExecutor {
                 }
             }
         }
-        deepPart = DeepPart(recents, services, foreground, SystemClock.elapsedRealtime())
+        lastDeepOk = recentsSeen && servicesSeen && endSeen
+        if (lastDeepOk) deepPart = DeepPart(recents, services, foreground, SystemClock.elapsedRealtime())
     }
 
     /**
